@@ -1,5 +1,6 @@
 // Footer component — coded by Prince Korankye Akonno
 import { Link } from 'react-router-dom';
+import siteLogo from '../assets/photo_3_2026-11-27_16-58-08.jpg';
 import './Footer.css';
 
 // Computed once at module load (not during render) so the year stays pure
@@ -10,7 +11,10 @@ const Footer = () => {
     <footer className="footer">
       <div className="footer-container">
         <div className="footer-section">
-          <h3 className="footer-logo">🏠 Roomigo</h3>
+          <h3 className="footer-logo">
+            <img src={siteLogo} alt="Roomigo logo" className="site-logo-img footer-logo-img" />
+            Roomigo
+          </h3>
           <p>Your trusted platform for finding quality student accommodation near KNUST campus.</p>
         </div>
         

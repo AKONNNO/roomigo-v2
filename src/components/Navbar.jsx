@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { isExpired, timeLeft, formatCountdown } from '../utils/payment';
+import siteLogo from '../assets/photo_3_2026-11-27_16-58-08.jpg';
 import './Navbar.css';
 
 const Navbar = () => {
@@ -64,7 +65,7 @@ const Navbar = () => {
       <nav className="navbar">
       <div className="navbar-container">
         <Link to="/" className="navbar-logo">
-          <span className="logo-dot"></span>
+          <img src={siteLogo} alt="Roomigo logo" className="site-logo-img" />
           <span className="logo-text">roomigo</span>
         </Link>
 
