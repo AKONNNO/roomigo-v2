@@ -1,11 +1,12 @@
 // Search page — developed by Prince Korankye Akonno
 import { useState, useMemo } from 'react';
-import { Search as SearchIcon, BadgeCheck, ArrowUpDown, LayoutGrid, Map as MapIcon, MapPin } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Search as SearchIcon, BadgeCheck, ArrowUpDown, LayoutGrid, Map as MapIcon, MapPin, Heart, Check, LogIn } from 'lucide-react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import PropertyCard from '../components/PropertyCard';
 import SearchFilters from '../components/SearchFilters';
 import MapEmbed from '../components/MapEmbed';
 import { useProperty } from '../context/useProperty';
+import { useAuth } from '../context/useAuth';
 import usePageTitle from '../hooks/usePageTitle';
 import './Search.css';
 
@@ -23,6 +24,8 @@ const Search = () => {
 
 const SearchContent = ({ searchParams }) => {
   const { propertiesList } = useProperty();
+  const { user, isAuthenticated, saveSearch } = useAuth();
+  const navigate = useNavigate();
 
   // Read footer/hero/popular-area links' query params: ?gender, ?budget, ?location
   const genderParam = searchParams.get('gender');
@@ -113,6 +116,22 @@ const SearchContent = ({ searchParams }) => {
     return results;
   }, [filters, allProperties, verifiedOnly, sortBy]);
 
+  // --- Saved search / budget profile (logged-in students) ---
+  const savedSearch = user?.savedSearch;
+  const currentMaxBudget = filters.priceMax === Infinity ? 0 : filters.priceMax;
+  const isCurrentSearchSaved =
+    !!savedSearch &&
+    (savedSearch.location || 'All Locations') === (filters.location || 'All Locations') &&
+    (Number(savedSearch.maxBudget) || 0) === currentMaxBudget;
+
+  const handleSaveSearch = () => {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    saveSearch({ location: filters.location, maxBudget: currentMaxBudget });
+  };
+
   return (
     <div className="search-page">
       <div className="search-header">
@@ -142,6 +161,16 @@ const SearchContent = ({ searchParams }) => {
                 <p className="results-count">
                   Found <strong>{filteredProperties.length}</strong> hostels
                 </p>
+                <button
+                  type="button"
+                  onClick={handleSaveSearch}
+                  className={`save-search-btn ${isCurrentSearchSaved ? 'saved' : ''}`}
+                  title={isAuthenticated ? 'Save this location + budget to your student profile' : 'Log in to save this search'}
+                >
+                  {!isAuthenticated ? <LogIn size={15} />
+                    : isCurrentSearchSaved ? <Check size={15} /> : <Heart size={15} />}
+                  {isCurrentSearchSaved ? 'Search saved' : 'Save this search'}
+                </button>
                 <div className="results-controls">
                   <div className="view-toggle" role="group" aria-label="Result view">
                     <button

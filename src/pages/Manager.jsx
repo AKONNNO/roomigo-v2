@@ -1,15 +1,60 @@
 // Manager page — developed by Prince Korankye Akonno
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package } from 'lucide-react';
+import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package, Timer } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
 import PropertyForm from '../components/PropertyForm';
 import ApproveModal from '../components/ApproveModal';
 import buildProperty from '../utils/buildProperty';
+import { isExpired } from '../utils/payment';
+import useCountdown from '../hooks/useCountdown';
 import usePageTitle from '../hooks/usePageTitle';
 import './Manager.css';
+
+// Renders one enquiry row. Extracted so the live payment countdown hook can run
+// per-row (hooks cannot be called inside a .map() loop).
+const ManagerEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
+  const remaining = useCountdown(e.paymentDeadline || null);
+  const expired = isExpired(e);
+  const awaitingPayment = e.status === 'approved' && e.paymentStatus !== 'paid';
+
+  const renderStatus = () => {
+    if (e.paymentStatus === 'paid') return <span className="status approved">Paid</span>;
+    if (awaitingPayment && expired) return <span className="status expired">Expired</span>;
+    if (awaitingPayment) return <span className="status approved">Awaiting payment</span>;
+    return <span className={`status ${e.status}`}>{e.status}</span>;
+  };
+
+  return (
+    <tr key={e.id}>
+      <td>{e.propertyName}</td>
+      <td>{e.name}</td>
+      <td>{e.email}</td>
+      <td className="msg-cell">{e.message}</td>
+      <td>
+        {renderStatus()}
+        {awaitingPayment && !expired && remaining != null && (
+          <span className="pay-deadline">Window: {Math.floor(remaining / 3600000)}h {Math.floor((remaining % 3600000) / 60000)}m left</span>
+        )}
+      </td>
+      <td>
+        {e.status === 'pending' && (
+          <>
+            <button onClick={() => onApprove(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
+            <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
+          </>
+        )}
+        {awaitingPayment && expired && (
+          <button onClick={() => onApprove(e.id)} className="action-btn approve" title="Re-approve with a fresh payment window">
+            <Timer size={16} /> Re-approve
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+};
 
 const Manager = () => {
   const { user, logout } = useAuth();
@@ -120,6 +165,26 @@ const Manager = () => {
                           <input type="number" min="0" max={p.rooms} value={p.availableRooms} onChange={onInv} className="inventory-input" />
                           <span className="of-total">of {p.rooms}</span>
                         </div>
+                        {roomTypes.length > 0 && (
+                          <div className="room-type-inventory">
+                            <label className="room-type-label">Rooms available per type:</label>
+                            <div className="room-type-grid">
+                              {roomTypes.map(rt => (
+                                <div className="room-type-field" key={rt}>
+                                  <span className="room-type-name">{rt}-in-a-room</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={p.rooms}
+                                    value={availabilityFor(rt)}
+                                    onChange={(e) => updateRoomAvailability(p.id, rt, Number(e.target.value))}
+                                    className="inventory-input"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                       <div className="prop-actions">
                         <button onClick={onEdit} className="edit-btn">Edit</button>
@@ -141,24 +206,7 @@ const Manager = () => {
                   <thead><tr><th>Property</th><th>Student</th><th>Email</th><th>Message</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>
                     {managedEnquiries.map(e => (
-                      <tr key={e.id}>
-                        <td>{e.propertyName}</td>
-                        <td>{e.name}</td>
-                        <td>{e.email}</td>
-                        <td className="msg-cell">{e.message}</td>
-                        <td><span className={`status ${e.status}`}>{e.status}</span></td>
-                        <td>
-                          {e.status === 'pending' && (
-                            <>
-                              <button onClick={() => setApproveId(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
-                              <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
-                            </>
-                          )}
-                          {e.status === 'approved' && e.paymentStatus !== 'paid' && (
-                            <span className="status approved">Awaiting payment</span>
-                          )}
-                        </td>
-                      </tr>
+                      <ManagerEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} onApprove={setApproveId} />
                     ))}
                   </tbody>
                 </table>

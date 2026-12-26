@@ -1,0 +1,220 @@
+/* Receipt page styles — developed by Prince Korankye Akonno */
+
+.receipt-page {
+  min-height: 100vh;
+  background: var(--cloud);
+  padding: 2rem 1rem;
+}
+
+.receipt-container {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.receipt-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.receipt-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.receipt-back:hover { color: var(--navy); }
+
+.receipt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.25rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  text-decoration: none;
+  background: var(--navy);
+  color: var(--white);
+  transition: background 0.2s;
+}
+
+.receipt-btn:hover { background: var(--teal); }
+
+.receipt-btn.secondary { background: var(--navy); }
+.receipt-btn.print:hover { background: var(--navy-mid); }
+
+.receipt-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 12px rgba(11, 31, 58, 0.08);
+  overflow: hidden;
+}
+
+.receipt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  background: var(--navy);
+  color: var(--white);
+  padding: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.receipt-brand { display: flex; align-items: center; gap: 0.75rem; }
+
+.receipt-logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--emerald);
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.receipt-brand h1 { font-family: var(--font-heading); font-size: 1.4rem; color: var(--white); letter-spacing: -0.02em; }
+.receipt-brand p { font-size: 0.8rem; opacity: 0.85; }
+
+.receipt-title { text-align: right; }
+
+.receipt-title h2 { color: var(--white); font-size: 1.1rem; margin-bottom: 0.4rem; }
+
+.receipt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.receipt-status.paid { background: var(--emerald); color: var(--navy); }
+.receipt-status.unpaid { background: var(--red); color: var(--white); }
+
+.receipt-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--cloud);
+  border-bottom: 1px solid var(--border);
+}
+
+.receipt-meta div { display: flex; flex-direction: column; gap: 0.2rem; }
+.receipt-meta span { font-size: 0.78rem; color: var(--slate); }
+.receipt-meta strong { font-size: 0.95rem; color: var(--navy); word-break: break-word; }
+
+.receipt-body { padding: 1.5rem; }
+
+.receipt-property { margin-bottom: 1.5rem; }
+
+.receipt-property h3 { color: var(--navy); font-size: 1.2rem; margin-bottom: 0.35rem; }
+.receipt-property p { color: var(--slate); font-size: 0.9rem; margin-bottom: 0.6rem; }
+
+.receipt-tag {
+  display: inline-block;
+  background: var(--mint);
+  color: var(--teal);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 20px;
+}
+
+.receipt-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.5rem;
+}
+
+.receipt-table th {
+  text-align: left;
+  color: var(--slate);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.receipt-table th:nth-child(2), .receipt-table td:nth-child(2) { text-align: right; }
+
+.receipt-table td {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--border);
+  color: #333;
+  font-size: 0.92rem;
+}
+
+.receipt-table td em { display: block; color: var(--slate); font-size: 0.82rem; }
+
+.receipt-table tfoot td { font-size: 1.05rem; color: var(--navy); font-weight: 700; border-bottom: none; }
+
+.receipt-payment-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem 1.5rem;
+  background: var(--cloud);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1rem 1.25rem;
+}
+
+.receipt-payment-info div { display: flex; flex-direction: column; gap: 0.2rem; }
+.receipt-payment-info span { font-size: 0.78rem; color: var(--slate); }
+.receipt-payment-info strong { font-size: 0.9rem; color: var(--navy); word-break: break-word; }
+
+.receipt-foot {
+  padding: 1.25rem 1.5rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.receipt-foot p { color: var(--navy); font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; }
+.receipt-foot .receipt-legal { color: var(--slate); font-weight: 400; font-size: 0.78rem; }
+
+.receipt-missing {
+  text-align: center;
+  padding: 4rem 2rem;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-width: 480px;
+  margin: 4rem auto;
+  color: var(--slate);
+}
+
+.receipt-missing h2 { color: var(--navy); margin: 1rem 0 0.5rem; }
+.receipt-missing .receipt-btn { margin-top: 1.5rem; }
+
+/* Print-friendly output: keep only the receipt itself */
+@media print {
+  body { background: var(--white) !important; }
+  .navbar,
+  .footer,
+  .receipt-actions {
+    display: none !important;
+  }
+  .app { padding: 0 !important; }
+  .receipt-page { padding: 0; background: var(--white); }
+  .receipt-card {
+    border: none;
+    box-shadow: none;
+  }
+  .receipt-head { background: var(--navy); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .receipt-status.paid { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

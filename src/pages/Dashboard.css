@@ -244,6 +244,147 @@
 .profile-field label { font-size: 0.85rem; color: #888; }
 .profile-field span { font-weight: 500; color: #333; }
 
+/* Sidebar action buttons + per-section badges */
+.nav-btn {
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  border-left: 3px solid transparent;
+}
+
+.nav-btn:hover { border-left-color: var(--emerald); }
+
+.nav-badge, .nav-count {
+  margin-left: auto;
+  background: var(--red);
+  color: var(--white);
+  font-size: 0.72rem;
+  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.nav-count { background: var(--emerald); color: var(--navy); }
+
+.stat-icon.paid { background: var(--emerald); color: var(--navy); }
+
+/* Receipt link on paid enquiry cards */
+.receipt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--navy);
+  color: var(--white);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.receipt-link:hover { background: var(--teal); }
+
+/* Saved hostels + budget matches grids */
+.saved-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.section-count {
+  margin-left: 0.5rem;
+  background: var(--mint);
+  color: var(--teal);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 20px;
+  vertical-align: middle;
+}
+
+.matches-hint { color: var(--slate); font-size: 0.9rem; margin: -0.75rem 0 1.25rem; }
+.matches-hint strong { color: var(--navy); }
+
+.matches-wrap { position: relative; }
+
+.matches-flag {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--navy);
+  color: var(--emerald);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.3rem 0.7rem;
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(11, 31, 58, 0.25);
+}
+
+.matches-clear { margin-top: 1.25rem; text-align: right; }
+
+.clear-search-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--slate);
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.clear-search-btn:hover { color: var(--red); border-color: var(--red); }
+
+/* Saved-search banner across the top of the dashboard */
+.profile-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: var(--navy);
+  color: var(--white);
+  padding: 0.9rem 1.25rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 1.5rem;
+}
+
+.profile-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.profile-banner-text svg { color: var(--emerald); flex-shrink: 0; }
+.profile-banner-text strong { color: var(--emerald); }
+
+.profile-banner-btn {
+  background: var(--emerald);
+  color: var(--navy);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.profile-banner-btn:hover { background: var(--teal); color: var(--white); }
+
 @media (max-width: 768px) {
   .dashboard { flex-direction: column; }
   .dashboard-sidebar { width: 100%; }

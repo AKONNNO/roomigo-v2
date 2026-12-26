@@ -1,7 +1,7 @@
 // Paystack checkout page — developed by Prince Korankye Akonno
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Lock, ShieldCheck, CheckCircle2, Loader, Timer, BadgeCheck, MessageSquareWarning } from 'lucide-react';
+import { ArrowLeft, Lock, ShieldCheck, CheckCircle2, Loader, Timer, BadgeCheck, MessageSquareWarning, FileText } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
@@ -243,9 +243,11 @@ const PaystackCheckout = () => {
               <div className="success-details">
                 <div><span>Amount</span><strong>GHS {amount.toLocaleString()}</strong></div>
                 {method === 'momo' && <div><span>Method</span><strong>{providerLabel(provider)}</strong></div>}
+                <div><span>Reference</span><strong>{enquiry.paymentReference}</strong></div>
                 <div><span>Status</span><strong className="ok">Paid</strong></div>
               </div>
               <button onClick={() => navigate('/dashboard')} className="paystack-btn">Go to Dashboard</button>
+              <Link to={`/receipt/${enquiry.id}`} className="paystack-btn ghost"><FileText size={16} /> View Receipt</Link>
             </div>
           )}
 

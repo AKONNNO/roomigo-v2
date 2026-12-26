@@ -240,3 +240,28 @@
   color: var(--slate);
   font-size: 0.85rem;
 }
+
+/* Save this search / budget profile toggle */
+.save-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.save-search-btn:hover { border-color: var(--teal); background: var(--mint); }
+
+.save-search-btn.saved {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--emerald);
+}

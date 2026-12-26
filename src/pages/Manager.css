@@ -56,6 +56,31 @@
 .status.pending { background: var(--amber-tint); color: var(--amber-text); }
 .status.approved { background: var(--mint); color: var(--teal); }
 .status.rejected { background: var(--red-tint); color: var(--red); }
+.status.expired { background: var(--red); color: var(--white); }
+
+.pay-deadline {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--teal);
+}
+
+/* Per-room-type availability editor */
+.room-type-inventory { margin-top: 0.6rem; }
+.room-type-label { display: block; font-size: 0.82rem; color: var(--slate); margin-bottom: 0.35rem; }
+.room-type-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.room-type-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--cloud);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+.room-type-name { font-size: 0.78rem; font-weight: 600; color: var(--navy); white-space: nowrap; }
+.room-type-field .inventory-input { width: 56px; }
 .action-btn { padding: 0.5rem 0.65rem; border: none; border-radius: 6px; cursor: pointer; margin-right: 0.5rem; font-weight: 600; }
 .action-btn.approve { background: var(--mint); color: var(--teal); }
 .action-btn.reject { background: var(--red-tint); color: var(--red); }

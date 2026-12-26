@@ -1,7 +1,7 @@
 // Admin page — developed by Prince Korankye Akonno
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Home, MessageSquare, Check, X, Eye, Plus, Trash2, Pencil, BadgeCheck, Users } from 'lucide-react';
+import { Shield, Home, MessageSquare, Check, X, Eye, Plus, Trash2, Pencil, BadgeCheck, Users, Timer } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
@@ -9,8 +9,47 @@ import PropertyForm from '../components/PropertyForm';
 import ApproveModal from '../components/ApproveModal';
 import ConfirmModal from '../components/ConfirmModal';
 import buildProperty from '../utils/buildProperty';
+import { isExpired } from '../utils/payment';
+import useCountdown from '../hooks/useCountdown';
 import usePageTitle from '../hooks/usePageTitle';
 import './Admin.css';
+
+// Renders one enquiry row with expiry-aware status + re-approve action.
+const AdminEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
+  const remaining = useCountdown(e.paymentDeadline || null);
+  const expired = isExpired(e);
+  const awaitingPayment = e.status === 'approved' && e.paymentStatus !== 'paid';
+
+  const renderStatus = () => {
+    if (e.paymentStatus === 'paid') return <span className="status approved">Paid</span>;
+    if (awaitingPayment && expired) return <span className="status expired">Expired</span>;
+    if (awaitingPayment) return <span className="status approved">Awaiting payment</span>;
+    return <span className={`status ${e.status}`}>{e.status}</span>;
+  };
+
+  return (
+    <tr key={e.id}>
+      <td>#{e.id}</td><td>{e.propertyName}</td><td>{e.name}</td><td>{e.email}</td>
+      <td>
+        {renderStatus()}
+        {awaitingPayment && !expired && remaining != null && (
+          <span className="pay-deadline">Window: {Math.floor(remaining / 3600000)}h {Math.floor((remaining % 3600000) / 60000)}m left</span>
+        )}
+      </td>
+      <td>
+        {e.status === 'pending' && <>
+          <button onClick={() => onApprove(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
+          <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
+        </>}
+        {awaitingPayment && expired && (
+          <button onClick={() => onApprove(e.id)} className="action-btn approve" title="Re-approve with a fresh payment window">
+            <Timer size={16} /> Re-approve
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+};
 
 const Admin = () => {
   const { user, users, updateUserRole } = useAuth();
@@ -51,7 +90,7 @@ const Admin = () => {
 
         <div className="admin-tabs">
           <button className={`tab-btn ${activeTab === 'properties' ? 'active' : ''}`} onClick={() => setActiveTab('properties')}>Properties ({propertiesList.length})</button>
-          <button className={`tab-btn ${activeTab === 'enquiries' ? 'active' : ''}`} onClick={() => setActiveTab('enquiries')}>Enquiries ({enquiries.length})</button>
+          <button className={`tab-btn ${activeTab === 'enquiries' ? 'active' : ''}`} onClick={() => setActiveTab('enquiries')}>Enquiries ({enquiries.length}){enquiries.filter(e => e.status === 'pending').length > 0 && <span className="tab-badge">{enquiries.filter(e => e.status === 'pending').length}</span>}</button>
           <button className={`tab-btn ${activeTab === 'bookings' ? 'active' : ''}`} onClick={() => setActiveTab('bookings')}>Bookings ({bookings.length})</button>
           <button className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`} onClick={() => setActiveTab('users')}>Users ({users.length})</button>
         </div>
@@ -107,19 +146,7 @@ const Admin = () => {
                   <thead><tr><th>ID</th><th>Property</th><th>Student</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>
                     {enquiries.map(e => (
-                      <tr key={e.id}>
-                        <td>#{e.id}</td><td>{e.propertyName}</td><td>{e.name}</td><td>{e.email}</td>
-                        <td><span className={`status ${e.status}`}>{e.status}</span></td>
-                        <td>
-                          {e.status === 'pending' && <>
-                            <button onClick={() => setApproveId(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
-                            <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
-                          </>}
-                          {e.status === 'approved' && e.paymentStatus !== 'paid' && (
-                            <span className="status approved">Awaiting payment</span>
-                          )}
-                        </td>
-                      </tr>
+                      <AdminEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} onApprove={setApproveId} />
                     ))}
                   </tbody>
                 </table>

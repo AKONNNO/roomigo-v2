@@ -16,6 +16,33 @@
 .tab-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: transparent; border: none; border-radius: var(--radius-sm); cursor: pointer; font-weight: 600; color: var(--slate); transition: all 0.2s; }
 .tab-btn:hover { background: var(--cloud); color: var(--navy); }
 .tab-btn.active { background: var(--navy); color: var(--white); }
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 20px;
+  background: var(--red);
+  color: var(--white);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* Expired payment window + live countdown in admin tables */
+.status.expired { background: var(--red); color: var(--white); }
+
+.pay-deadline {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--teal);
+}
+
+.status + .pay-deadline { margin-top: 0.35rem; }
 .admin-content { background: var(--white); padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(11,31,58,0.04); }
 .data-table h3 { font-size: 1.1rem; color: var(--navy); margin-bottom: 1.5rem; }
 .data-table table { width: 100%; border-collapse: collapse; }

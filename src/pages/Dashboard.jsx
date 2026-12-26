@@ -1,9 +1,14 @@
 // Dashboard page — developed by Prince Korankye Akonno
-import { Link, useNavigate } from 'react-router-dom';
-import { Home, MessageSquare, User, Settings, LogOut, Check, Clock, X, CreditCard, BadgeCheck, Timer } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Home, MessageSquare, User, Settings, LogOut, Check, Clock, X, CreditCard, BadgeCheck, Timer, FileText, Heart, Sparkles, Search } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
-import { isExpired, formatCountdown } from '../utils/payment';
+import { useProperty } from '../context/useProperty';
+import { useFavorites } from '../context/useFavorites';
+import { useNotifications } from '../context/useNotifications';
+import PropertyCard from '../components/PropertyCard';
+import { isExpired, formatCountdown, providerLabel } from '../utils/payment';
 import useCountdown from '../hooks/useCountdown';
 import usePageTitle from '../hooks/usePageTitle';
 import './Dashboard.css';
@@ -62,8 +67,11 @@ const EnquiryCard = ({ enquiry }) => {
         <div className="payment-box paid">
           <div className="payment-box-info">
             <BadgeCheck size={16} />
-            <span>Paid — thank you!{enquiry.paymentProvider ? ` via ${enquiry.paymentProvider}` : ''}</span>
+            <span>Paid — thank you!{enquiry.paymentProvider ? ` via ${providerLabel(enquiry.paymentProvider)}` : ''}</span>
           </div>
+          <Link to={`/receipt/${enquiry.id}`} className="receipt-link">
+            <FileText size={15} /> View Receipt
+          </Link>
         </div>
       )}
     </div>
@@ -71,13 +79,42 @@ const EnquiryCard = ({ enquiry }) => {
 };
 
 const Dashboard = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, clearSavedSearch } = useAuth();
   const { enquiries } = useBooking();
+  const { propertiesList } = useProperty();
+  const { favoriteIds } = useFavorites();
+  const { studentUnreadCount, markSeen } = useNotifications();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'saved' ? 'saved'
+    : searchParams.get('tab') === 'matches' ? 'matches'
+    : 'enquiries';
+  const [tab, setTab] = useState(initialTab);
+  const savedSearch = user?.savedSearch;
+
+  // Visiting the dashboard clears the student's unread "approved" marker.
+  useEffect(() => {
+    markSeen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const userEnquiries = enquiries.filter(e => e.userId === user?.id);
   const pendingEnquiries = userEnquiries.filter(e => e.status === 'pending');
   const approvedEnquiries = userEnquiries.filter(e => e.status === 'approved');
+  const paidEnquiries = userEnquiries.filter(e => e.paymentStatus === 'paid');
+
+  // Saved hostels (wishlist) resolved against the live catalogue.
+  const savedProperties = propertiesList.filter(p => favoriteIds.includes(String(p.id)));
+
+  // Hostels that match the student's saved search / budget profile.
+  const matchesProfile = (p) => {
+    if (!savedSearch) return false;
+    const withinBudget = !savedSearch.maxBudget || (Number(p.price) || 0) <= savedSearch.maxBudget;
+    const inLocation = !savedSearch.location || savedSearch.location === 'All Locations' || String(p.address || '').includes(savedSearch.location);
+    return withinBudget && inLocation;
+  };
+  const matchingProperties = propertiesList.filter(matchesProfile);
+  const hasSavedSearch = !!savedSearch;
 
   usePageTitle(user ? `My Dashboard — ${user.name}` : 'My Dashboard — Roomigo');
 
@@ -97,7 +134,20 @@ const Dashboard = () => {
         <nav className="sidebar-nav">
           <Link to="/" className="nav-item"><Home size={20} /> Home</Link>
           <Link to="/search" className="nav-item"><Home size={20} /> Find Hostel</Link>
-          <Link to="/dashboard" className="nav-item active"><User size={20} /> My Dashboard</Link>
+          <Link to="/dashboard" className="nav-item active">
+            <User size={20} /> My Dashboard
+            {studentUnreadCount > 0 && <span className="nav-badge">{studentUnreadCount}</span>}
+          </Link>
+          <button type="button" className={`nav-item nav-btn ${tab === 'saved' ? 'active' : ''}`} onClick={() => setTab('saved')}>
+            <Heart size={20} /> Saved Hostels
+            {savedProperties.length > 0 && <span className="nav-count">{savedProperties.length}</span>}
+          </button>
+          {hasSavedSearch && (
+            <button type="button" className={`nav-item nav-btn ${tab === 'matches' ? 'active' : ''}`} onClick={() => setTab('matches')}>
+              <Sparkles size={20} /> Budget Matches
+              {matchingProperties.length > 0 && <span className="nav-count">{matchingProperties.length}</span>}
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -130,30 +180,97 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon total"><MessageSquare size={24} /></div>
+            <div className="stat-icon paid"><BadgeCheck size={24} /></div>
             <div className="stat-info">
-              <span className="stat-value">{userEnquiries.length}</span>
-              <span className="stat-label">Total Enquiries</span>
+              <span className="stat-value">{paidEnquiries.length}</span>
+              <span className="stat-label">Paid Enquiries</span>
             </div>
           </div>
         </div>
 
-        <section className="enquiries-section">
-          <h2><MessageSquare size={20} /> My Enquiries</h2>
+        {hasSavedSearch && tab !== 'saved' && (
+          <div className="profile-banner">
+            <div className="profile-banner-text">
+              <Sparkles size={18} />
+              <span>
+                Your saved search: <strong>{savedSearch.location || 'Anywhere'}</strong>
+                {savedSearch.maxBudget ? ` • max GHS ${Number(savedSearch.maxBudget).toLocaleString()}` : ''} — {matchingProperties.length} hostel{matchingProperties.length === 1 ? '' : 's'} match.
+              </span>
+            </div>
+            <button type="button" className="profile-banner-btn" onClick={() => setTab('matches')}>
+              View matches
+            </button>
+          </div>
+        )}
 
-          {userEnquiries.length > 0 ? (
-            <div className="enquiries-list">
-              {userEnquiries.map(enquiry => (
-                <EnquiryCard key={enquiry.id} enquiry={enquiry} />
-              ))}
+        {tab === 'saved' && (
+          <section className="enquiries-section">
+            <h2><Heart size={20} /> Saved Hostels
+              {savedProperties.length > 0 && <span className="section-count">{savedProperties.length}</span>}
+            </h2>
+            {savedProperties.length > 0 ? (
+              <div className="saved-grid">
+                {savedProperties.map(p => (
+                  <PropertyCard key={p.id} property={p} />
+                ))}
+              </div>
+            ) : (
+              <div className="no-enquiries">
+                <p>You haven't saved any hostels yet. Tap the heart on any hostel to keep it here.</p>
+                <Link to="/search" className="search-btn">Browse Hostels</Link>
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === 'matches' && (
+          <section className="enquiries-section">
+            <h2><Sparkles size={20} /> Hostels matching your budget profile
+              {matchingProperties.length > 0 && <span className="section-count">{matchingProperties.length}</span>}
+            </h2>
+            <p className="matches-hint">
+              Based on your saved search {savedSearch?.location && <>for <strong>{savedSearch.location}</strong></>}
+              {savedSearch?.maxBudget ? <> with a max budget of <strong>GHS {Number(savedSearch.maxBudget).toLocaleString()}</strong></> : ''}.
+            </p>
+            {matchingProperties.length > 0 ? (
+              <div className="saved-grid">
+                {matchingProperties.map(p => (
+                  <div className="matches-wrap" key={p.id}>
+                    <span className="matches-flag"><Sparkles size={13} /> matches your profile</span>
+                    <PropertyCard property={p} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="no-enquiries">
+                <p>No hostels currently match your saved search. Try broadening your budget or location.</p>
+                <Link to="/search" className="search-btn"><Search size={15} /> Update Search</Link>
+              </div>
+            )}
+            <div className="matches-clear">
+              <button type="button" onClick={clearSavedSearch} className="clear-search-btn">Clear saved search</button>
             </div>
-          ) : (
-            <div className="no-enquiries">
-              <p>You haven't made any enquiries yet.</p>
-              <Link to="/search" className="search-btn">Find a Hostel</Link>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
+
+        {tab === 'enquiries' && (
+          <section className="enquiries-section">
+            <h2><MessageSquare size={20} /> My Enquiries</h2>
+
+            {userEnquiries.length > 0 ? (
+              <div className="enquiries-list">
+                {userEnquiries.map(enquiry => (
+                  <EnquiryCard key={enquiry.id} enquiry={enquiry} />
+                ))}
+              </div>
+            ) : (
+              <div className="no-enquiries">
+                <p>You haven't made any enquiries yet.</p>
+                <Link to="/search" className="search-btn">Find a Hostel</Link>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="profile-section">
           <h2><Settings size={20} /> Profile Information</h2>
