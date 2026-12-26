@@ -1,10 +1,13 @@
 // PropertyDetails page — developed by Prince Korankye Akonno
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { MapPin, Star, Wifi, Shield, Check, Phone, Mail, ArrowLeft, ChevronLeft, ChevronRight, Users, ChevronRight as BreadcrumbSep } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
+import FavoriteButton from '../components/FavoriteButton';
+import MapEmbed from '../components/MapEmbed';
+import PropertyCard from '../components/PropertyCard';
 import usePageTitle from '../hooks/usePageTitle';
 import './PropertyDetails.css';
 
@@ -13,7 +16,7 @@ const PropertyDetails = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, isStudent } = useAuth();
   const { createEnquiry } = useBooking();
-  const { getProperty, addReview } = useProperty();
+  const { propertiesList, getProperty, addReview } = useProperty();
   const property = getProperty(id);
   const roomTypes = property?.roomTypes || [];
   const [currentImage, setCurrentImage] = useState(0);
@@ -22,6 +25,34 @@ const PropertyDetails = () => {
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '', phone: '', message: 'I am interested in booking a room.' });
   const activeRoomType = roomTypes.includes(selectedRoomType) ? selectedRoomType : (roomTypes[0] || null);
+
+  // Availability for one room configuration, falling back to the property-level
+  // list when per-type data is missing (backfilled in PropertyContext).
+  const availabilityFor = (rt) => {
+    if (!property) return 0;
+    const roomAvailability = property.roomAvailability || {};
+    const value = Number(roomAvailability[rt]);
+    return !Number.isNaN(value) && value >= 0 ? value : (Number(property.availableRooms) || 0);
+  };
+  const activeSoldOut = activeRoomType != null && availabilityFor(activeRoomType) <= 0;
+
+  // 2-3 other hostels in the same area or a close price band.
+  const similarHostels = useMemo(() => {
+    if (!property || !propertiesList) return [];
+    const areaToken = String(property.address || '').split(',').pop()?.trim();
+    const priceBand = Math.max(0.3 * (Number(property.price) || 0), 500);
+    return propertiesList
+      .filter(p => String(p.id) !== String(property.id))
+      .map(p => {
+        const sameArea = !!areaToken && String(p.address || '').includes(areaToken);
+        const priceDiff = Math.abs(Number(p.price || 0) - Number(property.price || 0));
+        const score = (sameArea ? 0 : 2) + (priceDiff <= priceBand ? 0 : 1);
+        return { p, score };
+      })
+      .sort((a, b) => a.score - b.score || (Number(b.p.rating) || 0) - (Number(a.p.rating) || 0))
+      .slice(0, 3)
+      .map(x => x.p);
+  }, [property, propertiesList]);
 
   // Room-type photos: when the manager uploaded photos for the selected room
   // configuration, the gallery shows those instead of the hostel's general
@@ -60,6 +91,11 @@ const PropertyDetails = () => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    // Never allow an enquiry for a sold-out room configuration.
+    if (activeSoldOut || activeRoomType == null) {
+      setReviewNote('');
+      return;
+    }
     createEnquiry({
       ...form,
       propertyId: property.id,
@@ -133,7 +169,10 @@ const PropertyDetails = () => {
           <div className="details-main">
             <div className="property-header">
               <div><h1>{property.name}</h1><p className="property-address"><MapPin size={18} /> {property.address}</p></div>
-              <div className="property-rating"><Star size={20} fill="#f1c40f" color="#f1c40f" /><span>{property.rating}</span><span className="review-count">({property.reviews})</span></div>
+              <div className="details-header-actions">
+                <div className="property-rating"><Star size={20} fill="#f1c40f" color="#f1c40f" /><span>{property.rating}</span><span className="review-count">({property.reviews})</span></div>
+                <FavoriteButton propertyId={property.id} variant="details" />
+              </div>
             </div>
             <div className="property-info">
               <span className="info-badge">{property.gender}</span>
@@ -147,30 +186,40 @@ const PropertyDetails = () => {
                   <div className="rooms-row rooms-head">
                     <span>Room type</span><span>Price ({property.priceType.replace('per ', '')})</span><span>Availability</span>
                   </div>
-                  {roomTypes.map(rt => (
-                    <button
-                      key={rt}
-                      type="button"
-                      className={`rooms-row rooms-item ${rt === activeRoomType ? 'selected' : ''}`}
-                      onClick={() => setSelectedRoomType(rt)}
-                    >
-                      <span>
-                        <Users size={16} /> {rt} in a room
-                        {hasRoomPhotos(rt) && <em className="room-photo-chip">📷 photos</em>}
-                      </span>
-                      <span>GH₵ {priceFor(rt).toLocaleString()}</span>
-                      <span className={property.availableRooms <= 5 ? 'low' : ''}>
-                        {property.availableRooms > 0 ? `${property.availableRooms} rooms left` : 'Full'}
-                      </span>
-                    </button>
-                  ))}
+                  {roomTypes.map(rt => {
+                    const typeCount = availabilityFor(rt);
+                    const typeSoldOut = typeCount <= 0;
+                    return (
+                      <button
+                        key={rt}
+                        type="button"
+                        className={`rooms-row rooms-item ${rt === activeRoomType ? 'selected' : ''} ${typeSoldOut ? 'sold-out' : ''}`}
+                        onClick={() => { if (!typeSoldOut) setSelectedRoomType(rt); }}
+                        disabled={typeSoldOut}
+                      >
+                        <span>
+                          <Users size={16} /> {rt} in a room
+                          {hasRoomPhotos(rt) && <em className="room-photo-chip">📷 photos</em>}
+                          {typeSoldOut && <em className="room-photo-chip soldout-chip">Full</em>}
+                        </span>
+                        <span>GH₵ {priceFor(rt).toLocaleString()}</span>
+                        <span className={typeCount <= 5 ? 'low' : ''}>
+                          {typeCount > 0 ? `${typeCount} rooms left` : 'Full'}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="no-roomtypes">Room options not specified.</p>
               ))}
               {activeRoomType && (
-                <p className="room-type-selection-note">
-                  You've selected a <strong>{activeRoomType}-in-a-Room</strong> room. This will be included in your enquiry.
+                <p className={`room-type-selection-note ${activeSoldOut ? 'sold-out-note' : ''}`}>
+                  {activeSoldOut ? (
+                    <>The <strong>{activeRoomType}-in-a-Room</strong> configuration is currently full. Please pick another room type.</>
+                  ) : (
+                    <>You've selected a <strong>{activeRoomType}-in-a-Room</strong> room. This will be included in your enquiry.</>
+                  )}
                 </p>
               )}
             </div>
@@ -179,6 +228,12 @@ const PropertyDetails = () => {
               <div className="amenities-grid">
                 {property.amenities.map((a, i) => <div key={i} className="amenity-item">{a === 'WiFi' ? <Wifi size={24} /> : <Shield size={24} />}<span>{a}</span></div>)}
               </div>
+            </div>
+
+            <div className="property-location">
+              <h2>Location</h2>
+              <p className="location-distance"><MapPin size={16} /> {property.distance} from campus — {property.address}</p>
+              <MapEmbed query={property.address} name={property.name} height={300} />
             </div>
 
             <div className="reviews-section">
@@ -250,6 +305,18 @@ const PropertyDetails = () => {
                 )}
               </div>
             </div>
+
+            {similarHostels.length > 0 && (
+              <div className="similar-hostels">
+                <h2>Similar hostels you might like</h2>
+                <p className="similar-hint">Other hostels nearby or within a similar price band.</p>
+                <div className="similar-grid">
+                  {similarHostels.map(p => (
+                    <PropertyCard key={p.id} property={p} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
           <aside className="details-sidebar">
             <div className="booking-card">
@@ -260,7 +327,11 @@ const PropertyDetails = () => {
                   <a href={`mailto:${property.manager.email}`} className="contact-btn email"><Mail size={18} /> Email</a>
                 </div>
               </div>
-              <button className="enquiry-btn" onClick={() => isAuthenticated ? setShowForm(true) : navigate('/login')}>Send Enquiry</button>
+              {activeSoldOut ? (
+                <div className="sold-out-bar">This room configuration is full — please choose a different room type.</div>
+              ) : (
+                <button className="enquiry-btn" onClick={() => isAuthenticated ? setShowForm(true) : navigate('/login')}>Send Enquiry</button>
+              )}
             </div>
             {showForm && (
               <div className="enquiry-form">

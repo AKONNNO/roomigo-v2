@@ -186,6 +186,20 @@ export const AuthProvider = ({ children }) => {
     : user?.role === 'student' ? 'Student'
     : '';
 
+  // A student's saved search / budget profile (location + max budget). Stored
+  // on the session user so the Dashboard can flag matching hostels.
+  const saveSearch = (search) => {
+    updateProfile({ savedSearch: {
+      location: search?.location || 'All Locations',
+      maxBudget: Math.max(0, Number(search?.maxBudget) || 0),
+      savedAt: new Date().toISOString()
+    } });
+  };
+
+  const clearSavedSearch = () => {
+    updateProfile({ savedSearch: undefined });
+  };
+
   const value = {
     user,
     users,
@@ -195,6 +209,8 @@ export const AuthProvider = ({ children }) => {
     logout,
     updateProfile,
     updateUserRole,
+    saveSearch,
+    clearSavedSearch,
     demoUsers: DEMO_USERS,
     roleLabel,
     isAuthenticated: !!user,

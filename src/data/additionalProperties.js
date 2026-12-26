@@ -12,6 +12,7 @@ export const additionalProperties = [
     rooms: 12,
     availableRooms: 3,
     roomTypes: [3, 4],
+    roomAvailability: { 3: 2, 4: 1 },
     roomPrices: { 3: 1500, 4: 1200 },
     gender: "Mixed",
     images: [
@@ -36,6 +37,7 @@ export const additionalProperties = [
     rooms: 30,
     availableRooms: 10,
     roomTypes: [1, 2],
+    roomAvailability: { 1: 4, 2: 6 },
     roomPrices: { 1: 6000, 2: 4000 },
     roomImages: {
       1: ["https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800", "https://images.unsplash.com/photo-1554995207-c18c203602cb?w=800"],
@@ -64,6 +66,7 @@ export const additionalProperties = [
     rooms: 20,
     availableRooms: 7,
     roomTypes: [2, 3, 4],
+    roomAvailability: { 2: 3, 3: 2, 4: 2 },
     roomPrices: { 2: 2000, 3: 1600, 4: 1400 },
     roomImages: {
       2: ["https://images.unsplash.com/photo-1560184897-a75a9511b533?w=800"],

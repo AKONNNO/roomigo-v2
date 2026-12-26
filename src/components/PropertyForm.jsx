@@ -15,6 +15,9 @@ const PropertyForm = ({ initialData = {}, onSubmit, onCancel, submitLabel = 'Sav
     availableRooms: initialData.availableRooms || '',
     roomTypes: initialData.roomTypes ? [...initialData.roomTypes] : [],
     roomPrices: initialData.roomPrices ? { ...initialData.roomPrices } : {},
+    roomAvailability: initialData.roomAvailability && typeof initialData.roomAvailability === 'object'
+      ? { ...initialData.roomAvailability }
+      : {},
     roomImages: initialData.roomImages && typeof initialData.roomImages === 'object' ? { ...initialData.roomImages } : {},
     gender: initialData.gender || 'Mixed',
     amenities: initialData.amenities ? initialData.amenities.join(', ') : '',
@@ -33,16 +36,24 @@ const PropertyForm = ({ initialData = {}, onSubmit, onCancel, submitLabel = 'Sav
     const into = !form.roomTypes.includes(value);
     const roomTypes = into ? [...form.roomTypes, value] : form.roomTypes.filter(v => v !== value);
     const roomPrices = { ...form.roomPrices };
+    const roomAvailability = { ...form.roomAvailability };
     const roomImages = { ...form.roomImages };
-    if (!into) delete roomPrices[value];
+    if (!into) {
+      delete roomPrices[value];
+      delete roomAvailability[value];
+    }
     // Initialise (but never delete) that room's photo slot so re-selecting it
     // keeps any photos a manager already uploaded.
     if (into && !roomImages[value]) roomImages[value] = [];
-    setForm({ ...form, roomTypes, roomPrices, roomImages });
+    setForm({ ...form, roomTypes, roomPrices, roomAvailability, roomImages });
   };
 
   const handleRoomPriceChange = (value, price) => {
     setForm({ ...form, roomPrices: { ...form.roomPrices, [value]: price } });
+  };
+
+  const handleRoomAvailabilityChange = (value, count) => {
+    setForm({ ...form, roomAvailability: { ...form.roomAvailability, [value]: count } });
   };
 
   const handleSubmit = (e) => {
@@ -113,16 +124,30 @@ const PropertyForm = ({ initialData = {}, onSubmit, onCancel, submitLabel = 'Sav
             <>
               <div className="room-price-grid">
                 {[...form.roomTypes].sort((a, b) => a - b).map(rt => (
-                  <div key={rt} className="room-price-field">
+                  <div key={rt} className="room-config-card">
                     <span className="roomtype-form-option room-price-tag">{rt} in a Room</span>
-                    <input
-                      name={`roomPrice-${rt}`}
-                      type="number"
-                      min="0"
-                      placeholder="Price (GHS)"
-                      value={form.roomPrices[rt] || ''}
-                      onChange={(e) => handleRoomPriceChange(rt, e.target.value)}
-                    />
+                    <div className="room-config-fields">
+                      <label className="room-config-label">Price (GHS)
+                        <input
+                          name={`roomPrice-${rt}`}
+                          type="number"
+                          min="0"
+                          placeholder="Price"
+                          value={form.roomPrices[rt] || ''}
+                          onChange={(e) => handleRoomPriceChange(rt, e.target.value)}
+                        />
+                      </label>
+                      <label className="room-config-label">Available rooms
+                        <input
+                          name={`roomAvailability-${rt}`}
+                          type="number"
+                          min="0"
+                          placeholder="Count"
+                          value={form.roomAvailability[rt] !== undefined ? form.roomAvailability[rt] : ''}
+                          onChange={(e) => handleRoomAvailabilityChange(rt, e.target.value)}
+                        />
+                      </label>
+                    </div>
                   </div>
                 ))}
               </div>

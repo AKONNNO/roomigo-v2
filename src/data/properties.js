@@ -12,6 +12,7 @@ export const properties = [
     rooms: 24,
     availableRooms: 8,
     roomTypes: [1, 2, 3],
+    roomAvailability: { 1: 2, 2: 3, 3: 3 },
     roomPrices: { 1: 4000, 2: 3000, 3: 2500 },
     roomImages: {
       1: ["https://images.unsplash.com/photo-1554995207-c18c203602cb?w=800", "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=800"],
@@ -41,6 +42,7 @@ export const properties = [
     rooms: 16,
     availableRooms: 5,
     roomTypes: [2, 4],
+    roomAvailability: { 2: 3, 4: 2 },
     roomPrices: { 2: 1800, 4: 1500 },
     roomImages: {
       2: ["https://images.unsplash.com/photo-1560185127-6ed189bf02f4?w=800", "https://images.unsplash.com/photo-1560185007-cde436f6a4d0?w=800"],
@@ -69,6 +71,7 @@ export const properties = [
     rooms: 40,
     availableRooms: 12,
     roomTypes: [1, 2, 3, 4],
+    roomAvailability: { 1: 3, 2: 3, 3: 3, 4: 3 },
     roomPrices: { 1: 4500, 2: 3500, 3: 3200, 4: 2800 },
     roomImages: {
       1: ["https://images.unsplash.com/photo-1554995207-c18c203602cb?w=800"],

@@ -160,3 +160,83 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* List / Map view toggle */
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  background: transparent;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--slate);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.view-toggle-btn:hover {
+  color: var(--navy);
+}
+
+.view-toggle-btn.active {
+  background: var(--teal);
+  color: var(--white);
+}
+
+/* Map result cards (one embed per listing — no API key required) */
+.map-results {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.map-result-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.map-result-info h3 {
+  color: var(--navy);
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+}
+
+.map-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  color: var(--slate);
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.map-result-meta svg {
+  vertical-align: middle;
+  color: var(--teal);
+}
+
+.map-result-price {
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.map-hint {
+  text-align: center;
+  color: var(--slate);
+  font-size: 0.85rem;
+}

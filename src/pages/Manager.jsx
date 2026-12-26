@@ -14,7 +14,7 @@ import './Manager.css';
 const Manager = () => {
   const { user, logout } = useAuth();
   const { enquiries, bookings, updateEnquiryStatus, approveEnquiry, updateBookingStatus } = useBooking();
-  const { propertiesList, addProperty, updateProperty, updateInventory } = useProperty();
+  const { propertiesList, addProperty, updateProperty, updateInventory, updateRoomAvailability } = useProperty();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('properties');
   const [editing, setEditing] = useState(null);
@@ -99,6 +99,11 @@ const Manager = () => {
                   const onEdit = () => setEditing(p);
                   const onView = () => navigate(`/property/${p.id}`);
                   const onInv = (e) => handleInventoryChange(p.id, e.target.value);
+                  const roomTypes = Array.isArray(p.roomTypes) ? p.roomTypes : [];
+                  const availabilityFor = (rt) => {
+                    const value = Number(p.roomAvailability && p.roomAvailability[rt]);
+                    return !Number.isNaN(value) ? value : (Number(p.availableRooms) || 0);
+                  };
 
                   return (
                     <div key={p.id} className="manager-prop-card">

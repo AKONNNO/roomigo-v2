@@ -9,6 +9,14 @@ const buildProperty = (form, defaultManager = {}) => {
     if (!Number.isNaN(v) && v > 0) acc[rt] = v;
     return acc;
   }, {});
+  // Per-room-type availability: falls back to the property-level availableRooms
+  // when a configuration has no explicit count set.
+  const globalAvailable = form.availableRooms !== '' ? (Number(form.availableRooms) || 0) : (Number(form.rooms) || 0);
+  const roomAvailability = (form.roomTypes || []).reduce((acc, rt) => {
+    const v = Number(form.roomAvailability && form.roomAvailability[rt]);
+    acc[rt] = !Number.isNaN(v) && v >= 0 ? v : globalAvailable;
+    return acc;
+  }, {});
   const firstRoomPrice = roomPrices[(form.roomTypes || [])[0]];
   return {
     name: form.name,
@@ -17,8 +25,9 @@ const buildProperty = (form, defaultManager = {}) => {
     price: Number(form.price) || firstRoomPrice || 0,
     priceType: form.priceType,
     rooms: Number(form.rooms) || 0,
-    availableRooms: form.availableRooms !== '' ? Number(form.availableRooms) : (Number(form.rooms) || 0),
+    availableRooms: globalAvailable,
     roomTypes: form.roomTypes || [],
+    roomAvailability,
     roomPrices,
     roomImages: form.roomImages || {},
     gender: form.gender,

@@ -53,24 +53,42 @@
 .roomtype-form-option input { accent-color: var(--teal); cursor: pointer; }
 .room-price-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 0.75rem;
   margin-top: 0.75rem;
   margin-bottom: 0.25rem;
 }
-.room-price-field {
+.room-config-card {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
-.room-price-field .room-price-tag {
+.room-config-card .room-price-tag {
   white-space: nowrap;
   font-weight: 600;
   margin: 0;
+  align-self: flex-start;
 }
-.room-price-field input {
-  flex: 1;
-  min-width: 0;
+.room-config-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.room-config-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--slate);
+  font-weight: 600;
+}
+.room-config-label input {
+  padding: 0.45rem 0.6rem;
+  font-size: 0.9rem;
 }
 .room-price-hint {
   grid-column: 1 / -1;

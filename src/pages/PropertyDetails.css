@@ -130,3 +130,61 @@
   padding: 0.1rem 0.5rem;
   border-radius: 20px;
 }
+.room-photo-chip.soldout-chip {
+  color: var(--red);
+  background: var(--red-tint);
+}
+
+/* Per-room availability + sold-out state */
+.rooms-item.sold-out {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--cloud);
+}
+.rooms-item.sold-out:hover { background: var(--cloud); }
+.room-type-selection-note.sold-out-note { color: var(--red); font-weight: 600; }
+.sold-out-bar {
+  margin-top: 1rem;
+  padding: 0.8rem 1rem;
+  background: var(--red-tint);
+  border: 1px solid var(--red);
+  color: var(--red);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Header actions (rating + save button) */
+.details-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Location / map section */
+.property-location {
+  margin-bottom: 2rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--border);
+}
+.property-location h2, .similar-hostels h2 { font-size: 1.25rem; color: var(--navy); margin-bottom: 1rem; }
+.location-distance {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--teal);
+  font-weight: 600;
+  margin-bottom: 0.85rem;
+}
+.property-location img { max-width: 100%; }
+
+/* Similar hostels */
+.similar-hostels { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--border); }
+.similar-hostels h2 { color: var(--navy); margin-bottom: 0.25rem; }
+.similar-hint { color: var(--slate); font-size: 0.88rem; margin-bottom: 1.25rem; }
+.similar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+}

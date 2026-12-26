@@ -1,6 +1,7 @@
 // PropertyCard component — coded by Prince Korankye Akonno
 import { Link } from 'react-router-dom';
 import { MapPin, Wifi, Shield, Star, Check } from 'lucide-react';
+import FavoriteButton from './FavoriteButton';
 import './PropertyCard.css';
 
 const PropertyCard = ({ property }) => {
@@ -18,6 +19,7 @@ const PropertyCard = ({ property }) => {
             <span className="badge urgent">Only {property.availableRooms} left</span>
           )}
         </div>
+        <FavoriteButton propertyId={property.id} variant="card" />
         <span className="property-gender">{property.gender}</span>
       </div>
       

@@ -24,10 +24,24 @@ export const PropertyProvider = ({ children }) => {
       const seed = allInitial.find(s => s.id === p.id) || {};
       const hasRoomTypes = p.roomTypes && p.roomTypes.length > 0;
       const hasRoomPrices = p.roomPrices && Object.keys(p.roomPrices).length > 0;
+      // Per-room-type availability: default each configuration to the
+      // property-level availableRooms count when the map is missing so older
+      // listings keep working until a manager fine-tunes them.
+      const types = hasRoomTypes ? p.roomTypes : (seed.roomTypes || []);
+      const seededAvailability = seed.roomAvailability || {};
+      const rawAvailability = (p.roomAvailability && typeof p.roomAvailability === 'object')
+        ? p.roomAvailability
+        : { ...seededAvailability };
+      const roomAvailability = {};
+      types.forEach(rt => {
+        const value = Number(rawAvailability[rt]);
+        roomAvailability[rt] = !Number.isNaN(value) && value >= 0 ? value : (Number(p.availableRooms) || 0);
+      });
       return {
         ...p,
-        roomTypes: hasRoomTypes ? p.roomTypes : (seed.roomTypes || []),
+        roomTypes: types,
         roomPrices: hasRoomPrices ? p.roomPrices : (seed.roomPrices || {}),
+        roomAvailability,
         // Per-room-configuration photos saved by the manager/seed data.
         roomImages: p.roomImages && typeof p.roomImages === 'object'
           ? { ...p.roomImages }
@@ -98,6 +112,16 @@ export const PropertyProvider = ({ children }) => {
     ));
   };
 
+  // Set availability for a single room configuration (e.g. roomAvailability = { 1: 2 }).
+  const updateRoomAvailability = (id, roomType, count) => {
+    setPropertiesList(propertiesList.map(p => {
+      if (String(p.id) !== String(id)) return p;
+      const roomAvailability = { ...(p.roomAvailability || {}) };
+      roomAvailability[roomType] = Math.max(0, Number(count) || 0);
+      return { ...p, roomAvailability };
+    }));
+  };
+
   // Add (or update) a student's review for a property and recompute the
   // aggregate rating. Seed properties carry a baseline rating + review count;
   // any new student rating is blended into that weighted average so the
@@ -146,6 +170,7 @@ export const PropertyProvider = ({ children }) => {
     deleteProperty,
     toggleVerified,
     updateInventory,
+    updateRoomAvailability,
     addReview
   };
 

@@ -1,9 +1,10 @@
 // Search page — developed by Prince Korankye Akonno
 import { useState, useMemo } from 'react';
-import { Search as SearchIcon, BadgeCheck, ArrowUpDown } from 'lucide-react';
+import { Search as SearchIcon, BadgeCheck, ArrowUpDown, LayoutGrid, Map as MapIcon, MapPin } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import PropertyCard from '../components/PropertyCard';
 import SearchFilters from '../components/SearchFilters';
+import MapEmbed from '../components/MapEmbed';
 import { useProperty } from '../context/useProperty';
 import usePageTitle from '../hooks/usePageTitle';
 import './Search.css';
@@ -47,6 +48,7 @@ const SearchContent = ({ searchParams }) => {
   });
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [sortBy, setSortBy] = useState('recommended');
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'map'
 
   const allProperties = propertiesList;
 
@@ -141,6 +143,24 @@ const SearchContent = ({ searchParams }) => {
                   Found <strong>{filteredProperties.length}</strong> hostels
                 </p>
                 <div className="results-controls">
+                  <div className="view-toggle" role="group" aria-label="Result view">
+                    <button
+                      type="button"
+                      className={`view-toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
+                      onClick={() => setViewMode('list')}
+                      aria-pressed={viewMode === 'list'}
+                    >
+                      <LayoutGrid size={15} /> List
+                    </button>
+                    <button
+                      type="button"
+                      className={`view-toggle-btn ${viewMode === 'map' ? 'active' : ''}`}
+                      onClick={() => setViewMode('map')}
+                      aria-pressed={viewMode === 'map'}
+                    >
+                      <MapIcon size={15} /> Map
+                    </button>
+                  </div>
                   <label className="verified-check">
                     <input
                       type="checkbox"
@@ -163,11 +183,29 @@ const SearchContent = ({ searchParams }) => {
               </div>
 
               {filteredProperties.length > 0 ? (
-                <div className="properties-grid">
-                  {filteredProperties.map(property => (
-                    <PropertyCard key={property.id} property={property} />
-                  ))}
-                </div>
+                viewMode === 'map' ? (
+                  <div className="map-results">
+                    {filteredProperties.map(property => (
+                      <div className="map-result-card" key={property.id}>
+                        <div className="map-result-info">
+                          <h3>{property.name}</h3>
+                          <p className="map-result-meta">
+                            <MapPin size={14} /> {property.address}
+                          </p>
+                          <p className="map-result-meta"><span>{property.distance} from campus</span> <span className="map-result-price">GHS {Number(property.price).toLocaleString()}{property.priceType ? ` / ${property.priceType}` : ''}</span></p>
+                        </div>
+                        <MapEmbed query={property.address} name={property.name} height={220} />
+                      </div>
+                    ))}
+                    <p className="map-hint">Each listing shows its location on campus — open a hostel for the full details.</p>
+                  </div>
+                ) : (
+                  <div className="properties-grid">
+                    {filteredProperties.map(property => (
+                      <PropertyCard key={property.id} property={property} />
+                    ))}
+                  </div>
+                )
               ) : (
                 <div className="no-results">
                   <h3>No hostels found</h3>
