@@ -3,8 +3,72 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Home, MessageSquare, User, Settings, LogOut, Check, Clock, X, CreditCard, BadgeCheck, Timer } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
-import { isExpired, timeLeft, formatCountdown } from '../utils/payment';
+import { isExpired, formatCountdown } from '../utils/payment';
+import useCountdown from '../hooks/useCountdown';
+import usePageTitle from '../hooks/usePageTitle';
 import './Dashboard.css';
+
+// Individual enquiry card. Extracted so the live payment countdown hook can be
+// called per-enquiry (hooks cannot run inside a .map() loop).
+const EnquiryCard = ({ enquiry }) => {
+  const remaining = useCountdown(enquiry.paymentDeadline || null);
+  const enquiryExpired = isExpired(enquiry);
+  const isPaid = enquiry.paymentStatus === 'paid';
+
+  return (
+    <div className="enquiry-card">
+      <div className="enquiry-header">
+        <h3>{enquiry.propertyName}</h3>
+        <span className={`status-badge ${enquiry.status}${isPaid ? ' paid' : ''}`}>
+          {enquiry.status === 'pending' && <Clock size={14} />}
+          {enquiry.status === 'approved' && !isPaid && <Check size={14} />}
+          {enquiry.status === 'approved' && isPaid && <BadgeCheck size={14} />}
+          {enquiry.status === 'rejected' && <X size={14} />}
+          {isPaid ? 'Paid' : enquiry.status}
+        </span>
+      </div>
+      <p className="enquiry-message">{enquiry.message}</p>
+      <div className="enquiry-meta">
+        <span>Submitted: {new Date(enquiry.createdAt).toLocaleDateString()}</span>
+        {enquiry.approvedAt && (
+          <span>Approved: {new Date(enquiry.approvedAt).toLocaleDateString()}</span>
+        )}
+      </div>
+
+      {enquiry.status === 'approved' && !isPaid && (
+        <div className={`payment-box${enquiryExpired ? ' expired' : ''}`}>
+          <div className="payment-box-info">
+            {enquiryExpired ? (
+              <>
+                <Timer size={16} />
+                <span><strong>Payment window expired.</strong> Please contact the manager.</span>
+              </>
+            ) : (
+              <>
+                <Timer size={16} />
+                <span>Pay <strong>GHS {Number(enquiry.amount || 0).toLocaleString()}</strong> within <strong>{remaining != null ? formatCountdown(remaining) : '—'}</strong></span>
+              </>
+            )}
+          </div>
+          {!enquiryExpired && (
+            <Link to={`/pay/${enquiry.id}`} className="pay-now-btn">
+              <CreditCard size={15} /> Pay Now
+            </Link>
+          )}
+        </div>
+      )}
+
+      {isPaid && (
+        <div className="payment-box paid">
+          <div className="payment-box-info">
+            <BadgeCheck size={16} />
+            <span>Paid — thank you!{enquiry.paymentProvider ? ` via ${enquiry.paymentProvider}` : ''}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -14,6 +78,8 @@ const Dashboard = () => {
   const userEnquiries = enquiries.filter(e => e.userId === user?.id);
   const pendingEnquiries = userEnquiries.filter(e => e.status === 'pending');
   const approvedEnquiries = userEnquiries.filter(e => e.status === 'approved');
+
+  usePageTitle(user ? `My Dashboard — ${user.name}` : 'My Dashboard — Roomigo');
 
   const handleLogout = () => {
     logout();
@@ -27,13 +93,13 @@ const Dashboard = () => {
           <h2>🏠 Roomigo</h2>
           <p>Student Dashboard</p>
         </div>
-        
+
         <nav className="sidebar-nav">
           <Link to="/" className="nav-item"><Home size={20} /> Home</Link>
           <Link to="/search" className="nav-item"><Home size={20} /> Find Hostel</Link>
           <Link to="/dashboard" className="nav-item active"><User size={20} /> My Dashboard</Link>
         </nav>
-        
+
         <div className="sidebar-footer">
           <button onClick={handleLogout} className="logout-btn"><LogOut size={18} /> Logout</button>
         </div>
@@ -74,67 +140,12 @@ const Dashboard = () => {
 
         <section className="enquiries-section">
           <h2><MessageSquare size={20} /> My Enquiries</h2>
-          
+
           {userEnquiries.length > 0 ? (
             <div className="enquiries-list">
-              {userEnquiries.map(enquiry => {
-                const enquiryExpired = isExpired(enquiry);
-                const remainingMs = timeLeft(enquiry);
-                const isPaid = enquiry.paymentStatus === 'paid';
-                return (
-                  <div key={enquiry.id} className="enquiry-card">
-                    <div className="enquiry-header">
-                      <h3>{enquiry.propertyName}</h3>
-                      <span className={`status-badge ${enquiry.status}${isPaid ? ' paid' : ''}`}>
-                        {enquiry.status === 'pending' && <Clock size={14} />}
-                        {enquiry.status === 'approved' && !isPaid && <Check size={14} />}
-                        {enquiry.status === 'approved' && isPaid && <BadgeCheck size={14} />}
-                        {enquiry.status === 'rejected' && <X size={14} />}
-                        {isPaid ? 'Paid' : enquiry.status}
-                      </span>
-                    </div>
-                    <p className="enquiry-message">{enquiry.message}</p>
-                    <div className="enquiry-meta">
-                      <span>Submitted: {new Date(enquiry.createdAt).toLocaleDateString()}</span>
-                      {enquiry.approvedAt && (
-                        <span>Approved: {new Date(enquiry.approvedAt).toLocaleDateString()}</span>
-                      )}
-                    </div>
-
-                    {enquiry.status === 'approved' && !isPaid && (
-                      <div className={`payment-box${enquiryExpired ? ' expired' : ''}`}>
-                        <div className="payment-box-info">
-                          {enquiryExpired ? (
-                            <>
-                              <Timer size={16} />
-                              <span><strong>Payment window expired.</strong> Please contact the manager.</span>
-                            </>
-                          ) : (
-                            <>
-                              <Timer size={16} />
-                              <span>Pay <strong>GHS {Number(enquiry.amount || 0).toLocaleString()}</strong> within <strong>{remainingMs != null ? formatCountdown(remainingMs) : '—'}</strong></span>
-                            </>
-                          )}
-                        </div>
-                        {!enquiryExpired && (
-                          <Link to={`/pay/${enquiry.id}`} className="pay-now-btn">
-                            <CreditCard size={15} /> Pay Now
-                          </Link>
-                        )}
-                      </div>
-                    )}
-
-                    {isPaid && (
-                      <div className="payment-box paid">
-                        <div className="payment-box-info">
-                          <BadgeCheck size={16} />
-                          <span>Paid — thank you!{enquiry.paymentProvider ? ` via ${enquiry.paymentProvider}` : ''}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {userEnquiries.map(enquiry => (
+                <EnquiryCard key={enquiry.id} enquiry={enquiry} />
+              ))}
             </div>
           ) : (
             <div className="no-enquiries">

@@ -1,11 +1,15 @@
 // Admin page — developed by Prince Korankye Akonno
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, Home, MessageSquare, Check, X, Eye, Plus, Trash2, Pencil, BadgeCheck, Users, AlarmClock } from 'lucide-react';
+import { Shield, Home, MessageSquare, Check, X, Eye, Plus, Trash2, Pencil, BadgeCheck, Users } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
 import PropertyForm from '../components/PropertyForm';
+import ApproveModal from '../components/ApproveModal';
+import ConfirmModal from '../components/ConfirmModal';
+import buildProperty from '../utils/buildProperty';
+import usePageTitle from '../hooks/usePageTitle';
 import './Admin.css';
 
 const Admin = () => {
@@ -17,46 +21,9 @@ const Admin = () => {
   const [editing, setEditing] = useState(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [approveId, setApproveId] = useState(null);
-  const [approveHours, setApproveHours] = useState('48');
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // Ask how long the student has to pay, then approve.
-  const handleApprove = (id) => {
-    setApproveId(id);
-    setApproveHours('48');
-  };
-
-  const confirmApprove = () => {
-    const hours = Number(approveHours);
-    if (!hours || hours <= 0) {
-      alert('Please enter a valid number of hours for the payment window.');
-      return;
-    }
-    approveEnquiry(approveId, hours);
-    setApproveId(null);
-  };
-
-  const buildProperty = (form) => {
-    const roomPrices = (form.roomTypes || []).reduce((acc, rt) => {
-      const v = Number(form.roomPrices && form.roomPrices[rt]);
-      if (!Number.isNaN(v) && v > 0) acc[rt] = v;
-      return acc;
-    }, {});
-    const firstRoomPrice = roomPrices[(form.roomTypes || [])[0]];
-    return {
-      name: form.name, address: form.address, distance: form.distance,
-      price: Number(form.price) || firstRoomPrice || 0, priceType: form.priceType,
-      rooms: Number(form.rooms) || 0,
-      availableRooms: form.availableRooms !== '' ? Number(form.availableRooms) : Number(form.rooms) || 0,
-      roomTypes: form.roomTypes || [],
-      roomPrices,
-      roomImages: form.roomImages || {},
-      gender: form.gender,
-      amenities: form.amenities ? form.amenities.split(',').map(s => s.trim()).filter(Boolean) : [],
-      description: form.description,
-      images: Array.isArray(form.images) ? form.images.filter(Boolean) : (form.images ? form.images.split(',').map(s => s.trim()).filter(Boolean) : undefined),
-      manager: { name: form.managerName, phone: form.managerPhone, email: form.managerEmail }
-    };
-  };
+  usePageTitle('Admin Dashboard — Roomigo');
 
   const handleAdd = (form) => { addProperty(buildProperty(form)); setShowAddForm(false); };
   const handleEdit = (form) => { updateProperty(editing.id, buildProperty(form)); setEditing(null); };
@@ -123,7 +90,7 @@ const Admin = () => {
                       </td>
                       <td>
                         <button onClick={() => setEditing(p)} className="action-btn edit" title="Edit"><Pencil size={16} /></button>
-                        <button onClick={() => { if (window.confirm(`Delete ${p.name}?`)) deleteProperty(p.id); }} className="action-btn reject" title="Delete"><Trash2 size={16} /></button>
+                        <button onClick={() => setDeleteTarget(p)} className="action-btn reject" title="Delete"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}
@@ -145,7 +112,7 @@ const Admin = () => {
                         <td><span className={`status ${e.status}`}>{e.status}</span></td>
                         <td>
                           {e.status === 'pending' && <>
-                            <button onClick={() => handleApprove(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
+                            <button onClick={() => setApproveId(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
                             <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
                           </>}
                           {e.status === 'approved' && e.paymentStatus !== 'paid' && (
@@ -223,27 +190,20 @@ const Admin = () => {
       </div>
 
       {approveId != null && (
-        <div className="approve-modal-overlay" onClick={() => setApproveId(null)}>
-          <div className="approve-modal" onClick={(ev) => ev.stopPropagation()}>
-            <div className="approve-modal-icon"><AlarmClock size={28} /></div>
-            <h4>Approve Enquiry &amp; Set Payment Window</h4>
-            <p>How many hours does the student have to complete payment after approval?</p>
-            <div className="approve-input-row">
-              <input
-                type="number"
-                min="1"
-                value={approveHours}
-                onChange={(e) => setApproveHours(e.target.value)}
-                placeholder="e.g. 48"
-              />
-              <span className="approve-unit">hours</span>
-            </div>
-            <div className="approve-modal-actions">
-              <button onClick={() => setApproveId(null)} className="approve-cancel">Cancel</button>
-              <button onClick={confirmApprove} className="approve-confirm"><Check size={16} /> Approve</button>
-            </div>
-          </div>
-        </div>
+        <ApproveModal
+          onConfirm={(hours) => { approveEnquiry(approveId, hours); setApproveId(null); }}
+          onClose={() => setApproveId(null)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmModal
+          title={`Delete "${deleteTarget.name}"?`}
+          message="This listing will be permanently removed from the marketplace. This action cannot be undone."
+          confirmLabel="Delete"
+          onConfirm={() => { deleteProperty(deleteTarget.id); setDeleteTarget(null); }}
+          onClose={() => setDeleteTarget(null)}
+        />
       )}
     </div>
   );

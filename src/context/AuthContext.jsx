@@ -1,6 +1,7 @@
 // AuthContext — developed by Prince Korankye Akonno
 import { useState, useEffect } from 'react';
 import { AuthContext } from './auth-context';
+import makeId from '../utils/id';
 
 const USERS_KEY = 'roomigo_managed_users';
 
@@ -128,7 +129,7 @@ export const AuthProvider = ({ children }) => {
 
     const isManager = userData.role === 'manager';
     const newUser = {
-      id: 'user_' + Date.now(),
+      id: makeId(),
       password: userData.password,
       email,
       name: userData.name,

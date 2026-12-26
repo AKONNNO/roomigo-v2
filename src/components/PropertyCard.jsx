@@ -7,7 +7,7 @@ const PropertyCard = ({ property }) => {
   return (
     <Link to={`/property/${property.id}`} className="property-card">
       <div className="property-image">
-        <img src={property.images[0]} alt={property.name} />
+        <img src={property.images[0]} alt={property.name} loading="lazy" />
         <div className="property-badges">
           {property.verified && (
             <span className="badge verified">

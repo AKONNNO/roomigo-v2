@@ -2,9 +2,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
+import usePageTitle from '../hooks/usePageTitle';
 import './Auth.css';
 
 const Login = () => {
+  usePageTitle('Sign In — Roomigo');
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const { login } = useAuth();

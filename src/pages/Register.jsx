@@ -6,9 +6,11 @@ import { useAuth } from '../context/useAuth';
 import { useProperty } from '../context/useProperty';
 import { roomTypeOptions, amenityOptions } from '../data/additionalProperties';
 import ImageUploader from '../components/ImageUploader';
+import usePageTitle from '../hooks/usePageTitle';
 import './Auth.css';
 
 const Register = () => {
+  usePageTitle('Sign Up — Roomigo');
   const [formData, setFormData] = useState({
     name: '', email: '', phone: '', studentId: '', gender: '', password: '', confirmPassword: '',
     role: 'student',

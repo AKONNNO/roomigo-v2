@@ -5,6 +5,7 @@ import { MapPin, Star, Wifi, Shield, Check, Phone, Mail, ArrowLeft, ChevronLeft,
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
+import usePageTitle from '../hooks/usePageTitle';
 import './PropertyDetails.css';
 
 const PropertyDetails = () => {
@@ -50,6 +51,8 @@ const PropertyDetails = () => {
   useEffect(() => {
     setCurrentImage(0);
   }, [activeRoomType, id]);
+
+  usePageTitle(property ? `${property.name} — Roomigo` : 'Property Details — Roomigo');
 
   if (!property) {
     return <div className="not-found"><h2>Property Not Found</h2><button onClick={() => navigate('/search')}>Back to Search</button></div>;
@@ -114,7 +117,7 @@ const PropertyDetails = () => {
           </nav>
         </div>
         <div className="image-gallery">
-          <img src={displayImages[currentImage] || displayImages[0]} alt={property.name} />
+          <img src={displayImages[currentImage] || displayImages[0]} alt={property.name} loading="lazy" />
           {displayImages.length > 1 && (
             <>
               <button className="gallery-btn prev" onClick={() => setCurrentImage((prev) => (prev - 1 + displayImages.length) % displayImages.length)}><ChevronLeft size={30} /></button>

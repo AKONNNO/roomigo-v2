@@ -1,11 +1,14 @@
 // Manager page — developed by Prince Korankye Akonno
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package, AlarmClock } from 'lucide-react';
+import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
 import PropertyForm from '../components/PropertyForm';
+import ApproveModal from '../components/ApproveModal';
+import buildProperty from '../utils/buildProperty';
+import usePageTitle from '../hooks/usePageTitle';
 import './Manager.css';
 
 const Manager = () => {
@@ -17,60 +20,24 @@ const Manager = () => {
   const [editing, setEditing] = useState(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [approveId, setApproveId] = useState(null);
-  const [approveHours, setApproveHours] = useState('48');
+
+  usePageTitle(user ? `${user.name}'s Manager Portal — Roomigo` : 'Manager Portal — Roomigo');
 
   if (!user) return null;
 
-  // Ask the manager how long the student has to pay, then approve.
-  const handleApprove = (id) => {
-    setApproveId(id);
-    setApproveHours('48');
-  };
-
-  const confirmApprove = () => {
-    const hours = Number(approveHours);
-    if (!hours || hours <= 0) {
-      alert('Please enter a valid number of hours for the payment window.');
-      return;
-    }
-    approveEnquiry(approveId, hours);
-    setApproveId(null);
-  };
-
+  // The manager only sees the properties they own (matched by manager email).
+  // No fallback: an unset-up manager sees an empty list plus the setup banner.
   const managedProperties = propertiesList.filter(p => p.manager?.email === user.email);
-  const propsForDisplay = managedProperties.length > 0 ? managedProperties : propertiesList;
-  const ids = propsForDisplay.map(p => p.id);
-  const managedEnquiries = enquiries.filter(e => ids.includes(e.propertyId) || propsForDisplay.some(p => p.name === e.propertyName));
-  const managedBookings = bookings.filter(b => ids.includes(b.propertyId) || propsForDisplay.some(p => p.name === b.propertyName));
+  const ids = managedProperties.map(p => p.id);
+  const managedEnquiries = enquiries.filter(e => ids.includes(e.propertyId) || managedProperties.some(p => p.name === e.propertyName));
+  const managedBookings = bookings.filter(b => ids.includes(b.propertyId) || managedProperties.some(p => p.name === b.propertyName));
 
-  const buildProperty = (form) => {
-    const roomPrices = (form.roomTypes || []).reduce((acc, rt) => {
-      const v = Number(form.roomPrices && form.roomPrices[rt]);
-      if (!Number.isNaN(v) && v > 0) acc[rt] = v;
-      return acc;
-    }, {});
-    const firstRoomPrice = roomPrices[(form.roomTypes || [])[0]];
-    return {
-      name: form.name,
-      address: form.address,
-      distance: form.distance,
-      price: Number(form.price) || firstRoomPrice || 0,
-      priceType: form.priceType,
-      rooms: Number(form.rooms) || 0,
-      availableRooms: form.availableRooms !== '' ? Number(form.availableRooms) : (Number(form.rooms) || 0),
-      roomTypes: form.roomTypes || [],
-      roomPrices,
-      roomImages: form.roomImages || {},
-      gender: form.gender,
-      amenities: form.amenities ? form.amenities.split(',').map(s => s.trim()).filter(Boolean) : [],
-      description: form.description,
-      images: Array.isArray(form.images) ? form.images.filter(Boolean) : (form.images ? form.images.split(',').map(s => s.trim()).filter(Boolean) : undefined),
-      manager: { name: form.managerName || user.name, phone: form.managerPhone || '', email: form.managerEmail || user.email }
-    };
-  };
+  // New/edit listings fall back to the logged-in manager's name + email when
+  // the form leaves the manager fields blank.
+  const defaultManager = { name: user.name, email: user.email };
 
-  const handleAdd = (form) => { addProperty(buildProperty(form)); setShowAddForm(false); };
-  const handleEdit = (form) => { updateProperty(editing.id, buildProperty(form)); setEditing(null); };
+  const handleAdd = (form) => { addProperty(buildProperty(form, defaultManager)); setShowAddForm(false); };
+  const handleEdit = (form) => { updateProperty(editing.id, buildProperty(form, defaultManager)); setEditing(null); };
   const handleInventoryChange = (id, value) => updateInventory(id, value);
   const handleLogout = () => { logout(); navigate('/'); };
 
@@ -100,7 +67,7 @@ const Manager = () => {
         </div>
 
         <div className="manager-tabs">
-          <button className={`tab-btn ${activeTab === 'properties' ? 'active' : ''}`} onClick={() => setActiveTab('properties')}><Building2 size={18} /> My Properties ({propsForDisplay.length})</button>
+          <button className={`tab-btn ${activeTab === 'properties' ? 'active' : ''}`} onClick={() => setActiveTab('properties')}><Building2 size={18} /> My Properties ({managedProperties.length})</button>
           <button className={`tab-btn ${activeTab === 'enquiries' ? 'active' : ''}`} onClick={() => setActiveTab('enquiries')}><MessageSquare size={18} /> Enquiries ({managedEnquiries.filter(e => e.status === 'pending').length})</button>
           <button className={`tab-btn ${activeTab === 'bookings' ? 'active' : ''}`} onClick={() => setActiveTab('bookings')}><ClipboardList size={18} /> Reservations ({managedBookings.length})</button>
         </div>
@@ -128,33 +95,33 @@ const Manager = () => {
               )}
 
               <div className="manager-prop-list">
-                {propsForDisplay.map(p => {
+                {managedProperties.map(p => {
                   const onEdit = () => setEditing(p);
                   const onView = () => navigate(`/property/${p.id}`);
                   const onInv = (e) => handleInventoryChange(p.id, e.target.value);
-                  
+
                   return (
-                  <div key={p.id} className="manager-prop-card">
-                    <img src={p.images?.[0]} alt={p.name} className="prop-thumb" />
-                    <div className="prop-details">
-                      <div className="prop-title-row">
-                        <h4>{p.name}</h4>
-                        {p.verified ? <span className="verify-flag yes"><Check size={12} /> Verified</span> : <span className="verify-flag no">Unverified</span>}
+                    <div key={p.id} className="manager-prop-card">
+                      <img src={p.images?.[0]} alt={p.name} className="prop-thumb" loading="lazy" />
+                      <div className="prop-details">
+                        <div className="prop-title-row">
+                          <h4>{p.name}</h4>
+                          {p.verified ? <span className="verify-flag yes"><Check size={12} /> Verified</span> : <span className="verify-flag no">Unverified</span>}
+                        </div>
+                        <p className="prop-address">{p.address} • {p.distance}</p>
+                        <p className="prop-price">GHS {p.price.toLocaleString()} <small>{p.priceType}</small></p>
+                        <div className="inventory-row">
+                          <label><Package size={14} /> Available Rooms:</label>
+                          <input type="number" min="0" max={p.rooms} value={p.availableRooms} onChange={onInv} className="inventory-input" />
+                          <span className="of-total">of {p.rooms}</span>
+                        </div>
                       </div>
-                      <p className="prop-address">{p.address} • {p.distance}</p>
-                      <p className="prop-price">GHS {p.price.toLocaleString()} <small>{p.priceType}</small></p>
-                      <div className="inventory-row">
-                        <label><Package size={14} /> Available Rooms:</label>
-                        <input type="number" min="0" max={p.rooms} value={p.availableRooms} onChange={onInv} className="inventory-input" />
-                        <span className="of-total">of {p.rooms}</span>
+                      <div className="prop-actions">
+                        <button onClick={onEdit} className="edit-btn">Edit</button>
+                        <button onClick={onView} className="view-btn">View</button>
                       </div>
                     </div>
-                    <div className="prop-actions">
-                      <button onClick={onEdit} className="edit-btn">Edit</button>
-                      <button onClick={onView} className="view-btn">View</button>
-                    </div>
-                  </div>
-                );
+                  );
                 })}
               </div>
             </div>
@@ -178,7 +145,7 @@ const Manager = () => {
                         <td>
                           {e.status === 'pending' && (
                             <>
-                              <button onClick={() => handleApprove(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
+                              <button onClick={() => setApproveId(e.id)} className="action-btn approve" title="Approve (set payment window)"><Check size={16} /></button>
                               <button onClick={() => updateEnquiryStatus(e.id, 'rejected')} className="action-btn reject"><X size={16} /></button>
                             </>
                           )}
@@ -225,27 +192,10 @@ const Manager = () => {
       </div>
 
       {approveId != null && (
-        <div className="approve-modal-overlay" onClick={() => setApproveId(null)}>
-          <div className="approve-modal" onClick={(ev) => ev.stopPropagation()}>
-            <div className="approve-modal-icon"><AlarmClock size={28} /></div>
-            <h4>Approve Enquiry &amp; Set Payment Window</h4>
-            <p>How many hours does the student have to complete payment after approval?</p>
-            <div className="approve-input-row">
-              <input
-                type="number"
-                min="1"
-                value={approveHours}
-                onChange={(e) => setApproveHours(e.target.value)}
-                placeholder="e.g. 48"
-              />
-              <span className="approve-unit">hours</span>
-            </div>
-            <div className="approve-modal-actions">
-              <button onClick={() => setApproveId(null)} className="approve-cancel">Cancel</button>
-              <button onClick={confirmApprove} className="approve-confirm"><Check size={16} /> Approve</button>
-            </div>
-          </div>
-        </div>
+        <ApproveModal
+          onConfirm={(hours) => { approveEnquiry(approveId, hours); setApproveId(null); }}
+          onClose={() => setApproveId(null)}
+        />
       )}
     </div>
   );

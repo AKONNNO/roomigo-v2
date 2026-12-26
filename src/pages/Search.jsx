@@ -1,11 +1,18 @@
 // Search page — developed by Prince Korankye Akonno
 import { useState, useMemo } from 'react';
-import { Search as SearchIcon } from 'lucide-react';
+import { Search as SearchIcon, BadgeCheck, ArrowUpDown } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import PropertyCard from '../components/PropertyCard';
 import SearchFilters from '../components/SearchFilters';
 import { useProperty } from '../context/useProperty';
+import usePageTitle from '../hooks/usePageTitle';
 import './Search.css';
+
+// Parse a property's "X km from campus" distance into a sortable number.
+const parseDistance = (d) => {
+  const match = String(d || '').match(/([\d.]+)/);
+  return match ? parseFloat(match[1]) : Infinity;
+};
 
 const Search = () => {
   const [searchParams] = useSearchParams();
@@ -38,11 +45,15 @@ const SearchContent = ({ searchParams }) => {
     roomTypes: [],
     search: ''
   });
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState('recommended');
 
   const allProperties = propertiesList;
 
+  usePageTitle('Search Hostels — Roomigo');
+
   const filteredProperties = useMemo(() => {
-    return allProperties.filter(property => {
+    const base = allProperties.filter(property => {
       // Search text filter
       if (filters.search && !property.name.toLowerCase().includes(filters.search.toLowerCase()) &&
           !property.address.toLowerCase().includes(filters.search.toLowerCase())) {
@@ -81,7 +92,24 @@ const SearchContent = ({ searchParams }) => {
 
       return true;
     });
-  }, [filters, allProperties]);
+
+    // "Verified only" — restrict results to listings verified by the admin.
+    let results = verifiedOnly ? base.filter(p => p.verified) : base;
+
+    // Sort controls: price (both directions), rating, or distance.
+    if (sortBy === 'priceAsc') {
+      results = [...results].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+    } else if (sortBy === 'priceDesc') {
+      results = [...results].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+    } else if (sortBy === 'rating') {
+      results = [...results].sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0)
+        || (Number(b.reviews) || 0) - (Number(a.reviews) || 0));
+    } else if (sortBy === 'distance') {
+      results = [...results].sort((a, b) => parseDistance(a.distance) - parseDistance(b.distance));
+    }
+
+    return results;
+  }, [filters, allProperties, verifiedOnly, sortBy]);
 
   return (
     <div className="search-page">
@@ -112,6 +140,26 @@ const SearchContent = ({ searchParams }) => {
                 <p className="results-count">
                   Found <strong>{filteredProperties.length}</strong> hostels
                 </p>
+                <div className="results-controls">
+                  <label className="verified-check">
+                    <input
+                      type="checkbox"
+                      checked={verifiedOnly}
+                      onChange={(e) => setVerifiedOnly(e.target.checked)}
+                    />
+                    <BadgeCheck size={15} /> Verified only
+                  </label>
+                  <div className="sort-control">
+                    <ArrowUpDown size={15} />
+                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sort hostels">
+                      <option value="recommended">Recommended</option>
+                      <option value="priceAsc">Price: Low to High</option>
+                      <option value="priceDesc">Price: High to Low</option>
+                      <option value="rating">Highest rated</option>
+                      <option value="distance">Closest to campus</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {filteredProperties.length > 0 ? (

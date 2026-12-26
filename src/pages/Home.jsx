@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Search, Shield, Users, Star, ArrowRight, Building2 } from 'lucide-react';
 import PropertyCard from '../components/PropertyCard';
 import { useProperty } from '../context/useProperty';
+import usePageTitle from '../hooks/usePageTitle';
 import { locations } from '../data/additionalProperties';
 import './Home.css';
 
@@ -36,6 +37,11 @@ const Home = () => {
   const [heroBudget, setHeroBudget] = useState('');
   const featuredProperties = propertiesList.filter(p => p.verified).slice(0, 3);
   const featuredForDisplay = featuredProperties.length > 0 ? featuredProperties : propertiesList.slice(0, 3);
+
+  usePageTitle(
+    'Roomigo — Find Student Hostels Near KNUST',
+    'Search verified student hostels near KNUST. Compare hostels by price, walking distance, room type and amenities, send enquiries and pay securely via Paystack.'
+  );
 
   return (
     <div className="home-page">

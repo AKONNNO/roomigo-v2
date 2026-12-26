@@ -1,11 +1,12 @@
 // Paystack checkout page — developed by Prince Korankye Akonno
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Lock, ShieldCheck, CheckCircle2, Loader } from 'lucide-react';
+import { ArrowLeft, Lock, ShieldCheck, CheckCircle2, Loader, Timer, BadgeCheck, MessageSquareWarning } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
-import { providerLabel } from '../utils/payment';
+import { isExpired, providerLabel } from '../utils/payment';
+import usePageTitle from '../hooks/usePageTitle';
 import './Payment.css';
 
 // Live Paystack public key (from .env). When set, the real Paystack checkout is
@@ -32,33 +33,48 @@ const PaystackCheckout = () => {
   const { enquiries, recordPayment } = useBooking();
   const { getProperty } = useProperty();
 
-  const enquiry = enquiries.find(e => e.id === Number(enquiryId));
+  const enquiry = enquiries.find(e => String(e.id) === String(enquiryId));
   const property = enquiry ? getProperty(enquiry.propertyId) : null;
 
   const method = searchParams.get('method') || 'momo';
   const provider = searchParams.get('provider') || '';
   const phone = searchParams.get('phone') || '';
-  const amount = Number(searchParams.get('amount')) || Number(enquiry?.amount) || (property?.price || 0);
+  // SECURITY: the amount is ALWAYS taken from the stored enquiry (falling back
+  // to the property price only when the enquiry has no amount). It is never
+  // read from the URL, so appending ?amount=1 cannot lower the charge.
+  const amount = Number(enquiry?.amount) || (property?.price || 0);
+
+  // A payment is only possible when the enquiry is approved, not yet paid and
+  // still inside its payment window. Every success path below is gated on this.
+  const expired = isExpired(enquiry);
+  const alreadyPaid = enquiry?.paymentStatus === 'paid';
+  const notApproved = enquiry ? enquiry.status !== 'approved' : false;
+  const canPay = !!enquiry && !notApproved && !alreadyPaid && !expired;
 
   const [stage, setStage] = useState('ready'); // 'ready' | 'processing' | 'success' | 'failed'
   const [error, setError] = useState('');
   const [scriptReady, setScriptReady] = useState(!!PAYSTACK_PUBLIC_KEY);
   const processingRef = useRef(false);
 
+  usePageTitle(enquiry ? `Pay for ${enquiry.propertyName}` : 'Checkout — Roomigo');
+
   // Demo-only processing delay (used when no Paystack key is configured).
   // Records the payment so the approval banner disappears, matching the
-  // behaviour of a real Paystack success callback.
+  // behaviour of a real Paystack success callback. Only ever records when the
+  // enquiry is still payable (approved, not expired, not already paid).
   useEffect(() => {
+    if (!canPay) return undefined;
     if (!PAYSTACK_PUBLIC_KEY && stage === 'processing' && !processingRef.current) {
       processingRef.current = true;
       const timer = setTimeout(() => {
-        recordPayment(enquiry?.id, { method, provider, phone, reference: 'DEMO' });
+        recordPayment(enquiry.id, { method, provider, phone, reference: 'DEMO' });
         setStage('success');
       }, 2200);
       return () => clearTimeout(timer);
     }
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, [stage, canPay]);
 
   // Pre-load the Paystack library as soon as the page mounts.
   useEffect(() => {
@@ -80,6 +96,7 @@ const PaystackCheckout = () => {
 
   const handleSuccess = (response) => {
     processingRef.current = false;
+    if (!canPay) return;
     recordPayment(enquiry.id, {
       method,
       provider,
@@ -91,6 +108,7 @@ const PaystackCheckout = () => {
 
 
   const livePay = async () => {
+    if (!canPay) return;
     setError('');
     if (!PAYSTACK_PUBLIC_KEY) {
       // No key configured — demo flow (frontend only, no real charge).
@@ -143,6 +161,31 @@ const PaystackCheckout = () => {
 
   const hasLiveKey = !!PAYSTACK_PUBLIC_KEY;
 
+  const renderBlocked = () => {
+    if (alreadyPaid) {
+      return (
+        <div className="payment-alert paid">
+          <BadgeCheck size={20} />
+          <span>This enquiry has already been paid. Thank you!</span>
+        </div>
+      );
+    }
+    if (expired) {
+      return (
+        <div className="payment-alert expired">
+          <Timer size={20} />
+          <span>The payment window for this enquiry has expired. Please contact the hostel manager.</span>
+        </div>
+      );
+    }
+    return (
+      <div className="payment-alert warning">
+        <MessageSquareWarning size={20} />
+        <span>This enquiry has not been approved yet. You can only pay after a manager approves it.</span>
+      </div>
+    );
+  };
+
 
   return (
     <div className="payment-page">
@@ -167,7 +210,9 @@ const PaystackCheckout = () => {
             </div>
           </div>
 
-          {stage === 'ready' && (
+          {!canPay && renderBlocked()}
+
+          {canPay && stage === 'ready' && (
             <>
               <button onClick={livePay} className="paystack-btn big">
                 <Lock size={18} /> {hasLiveKey ? 'Pay Securely with Paystack' : `Pay GHS ${amount.toLocaleString()}`}
@@ -182,7 +227,7 @@ const PaystackCheckout = () => {
             </>
           )}
 
-          {stage === 'processing' && (
+          {canPay && stage === 'processing' && (
             <div className="processing-state">
               <Loader className="spin" size={30} />
               <p>{hasLiveKey ? 'Completing your secure payment...' : `Processing your ${method === 'momo' ? (providerLabel(provider) || 'mobile money') : 'card'} payment...`}</p>
@@ -190,7 +235,7 @@ const PaystackCheckout = () => {
             </div>
           )}
 
-          {stage === 'success' && (
+          {canPay && stage === 'success' && (
             <div className="success-state">
               <CheckCircle2 size={44} color="var(--teal)" />
               <h3>Payment Successful!</h3>
@@ -204,7 +249,7 @@ const PaystackCheckout = () => {
             </div>
           )}
 
-          {stage === 'failed' && (
+          {canPay && stage === 'failed' && (
             <div className="failed-state">
               <h3>Payment failed</h3>
               <p>{error || 'Something went wrong. Please try again.'}</p>
@@ -218,4 +263,3 @@ const PaystackCheckout = () => {
 };
 
 export default PaystackCheckout;
-

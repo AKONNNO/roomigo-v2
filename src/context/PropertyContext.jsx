@@ -3,13 +3,21 @@ import { useState, useEffect } from 'react';
 import properties from '../data/properties';
 import { additionalProperties } from '../data/additionalProperties';
 import { PropertyContext } from './property-context';
+import makeId from '../utils/id';
 
 const allInitial = [...properties, ...additionalProperties];
 
 export const PropertyProvider = ({ children }) => {
   const [propertiesList, setPropertiesList] = useState(() => {
-    const stored = localStorage.getItem('roomigo_properties');
-    const parsed = stored ? JSON.parse(stored) : allInitial;
+    let parsed;
+    try {
+      const stored = localStorage.getItem('roomigo_properties');
+      parsed = stored ? JSON.parse(stored) : allInitial;
+    } catch {
+      // Malformed/missing data — fall back to the seed catalogue.
+      parsed = allInitial;
+    }
+    if (!Array.isArray(parsed) || parsed.length === 0) parsed = allInitial;
     // Backfill roomTypes for properties saved before the room-type feature
     // was added, using the seed data as the source of truth.
     return parsed.map(p => {
@@ -54,7 +62,7 @@ export const PropertyProvider = ({ children }) => {
         : [];
     const cleanImages = rawImages.map(s => String(s).trim()).filter(Boolean);
     const newProperty = {
-      id: Date.now(),
+      id: makeId(),
       images: cleanImages.length ? cleanImages : [
         'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800',
         'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800'
@@ -70,23 +78,23 @@ export const PropertyProvider = ({ children }) => {
 
   const updateProperty = (id, updates) => {
     setPropertiesList(propertiesList.map(p =>
-      p.id === Number(id) ? { ...p, ...updates } : p
+      String(p.id) === String(id) ? { ...p, ...updates } : p
     ));
   };
 
   const deleteProperty = (id) => {
-    setPropertiesList(propertiesList.filter(p => p.id !== Number(id)));
+    setPropertiesList(propertiesList.filter(p => String(p.id) !== String(id)));
   };
 
   const toggleVerified = (id) => {
     setPropertiesList(propertiesList.map(p =>
-      p.id === Number(id) ? { ...p, verified: !p.verified } : p
+      String(p.id) === String(id) ? { ...p, verified: !p.verified } : p
     ));
   };
 
   const updateInventory = (id, availableRooms) => {
     setPropertiesList(propertiesList.map(p =>
-      p.id === Number(id) ? { ...p, availableRooms: Number(availableRooms) } : p
+      String(p.id) === String(id) ? { ...p, availableRooms: Number(availableRooms) } : p
     ));
   };
 
@@ -102,7 +110,7 @@ export const PropertyProvider = ({ children }) => {
       const reviewsList = Array.isArray(p.reviewsList) ? [...p.reviewsList] : [];
       const existingIdx = reviewsList.findIndex(r => r.userId === review.userId);
       const normalized = {
-        id: review.id || `review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: review.id || makeId(),
         userId: review.userId,
         userName: review.userName || 'Student',
         rating: Math.max(1, Math.min(5, Number(review.rating) || 0)),

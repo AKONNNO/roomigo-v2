@@ -5,7 +5,9 @@ import { Smartphone, CreditCard, Lock, BadgeCheck, ArrowLeft, ShieldCheck, Timer
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
-import { isExpired, timeLeft, formatCountdown, MOMO_PROVIDERS } from '../utils/payment';
+import { isExpired, formatCountdown, MOMO_PROVIDERS } from '../utils/payment';
+import useCountdown from '../hooks/useCountdown';
+import usePageTitle from '../hooks/usePageTitle';
 import './Payment.css';
 
 const Payment = () => {
@@ -15,13 +17,17 @@ const Payment = () => {
   const { enquiries } = useBooking();
   const { getProperty } = useProperty();
 
-  const enquiry = enquiries.find(e => e.id === Number(enquiryId));
+  const enquiry = enquiries.find(e => String(e.id) === String(enquiryId));
   const property = enquiry ? getProperty(enquiry.propertyId) : null;
 
   const [method, setMethod] = useState(null); // 'momo' | 'card'
   const [provider, setProvider] = useState(null);
   const [phone, setPhone] = useState(user?.phone || '');
   const [error, setError] = useState('');
+
+  // Live countdown to the payment deadline (ticks every second).
+  const remaining = useCountdown(enquiry?.paymentDeadline);
+  usePageTitle(enquiry ? `Pay for ${enquiry.propertyName}` : 'Secure Payment — Roomigo');
 
   if (!enquiry) {
     return (
@@ -36,7 +42,6 @@ const Payment = () => {
   }
 
   const expired = isExpired(enquiry);
-  const remaining = timeLeft(enquiry);
   const alreadyPaid = enquiry.paymentStatus === 'paid';
   const amount = Number(enquiry.amount) || (property?.price || 0);
 
@@ -54,7 +59,9 @@ const Payment = () => {
       return;
     }
     setError('');
-    const qs = new URLSearchParams({ method, provider: provider || '', phone: phone || '', amount });
+    // NOTE: the amount is intentionally NOT passed via the URL. The checkout
+    // derives it from the stored enquiry so it cannot be tampered with.
+    const qs = new URLSearchParams({ method, provider: provider || '', phone: phone || '' });
     navigate(`/paystack/${enquiry.id}?${qs.toString()}`);
   };
 
@@ -202,4 +209,3 @@ const Payment = () => {
 };
 
 export default Payment;
-

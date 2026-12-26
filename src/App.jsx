@@ -17,6 +17,7 @@ import Admin from './pages/Admin';
 import Manager from './pages/Manager';
 import Payment from './pages/Payment';
 import PaystackCheckout from './pages/PaystackCheckout';
+import NotFound from './pages/NotFound';
 import './App.css';
 
 function App() {
@@ -40,6 +41,7 @@ function App() {
                   <Route path="/manager" element={<ProtectedRoute roles={['manager', 'admin']}><Manager /></ProtectedRoute>} />
                   <Route path="/pay/:enquiryId" element={<ProtectedRoute><Payment /></ProtectedRoute>} />
                   <Route path="/paystack/:enquiryId" element={<ProtectedRoute><PaystackCheckout /></ProtectedRoute>} />
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
               </main>
               <Footer />
