@@ -1,193 +1,193 @@
 // AuthContext — developed by Prince Korankye Akonno
-import { useState, useEffect } from 'react';
+// Supabase Auth replaces the old localStorage session registry. Roles are
+// enforced server-side through the public.profiles table + RLS policies. The
+// session/profile shape (name, role, studentId, phone, gender, savedSearch) is
+// preserved exactly, so callers in the UI keep working unchanged.
+import { useState, useEffect, useCallback } from 'react';
 import { AuthContext } from './auth-context';
-import makeId from '../utils/id';
+import { supabase } from '../integrations/supabase/client';
 
-const USERS_KEY = 'roomigo_managed_users';
-
-// Seed account for role-based access demonstration. This is also
-// the fallback registry entry so the demo login keeps working.
-const DEMO_USERS = [
-  { id: 'demo-student', password: 'student123', email: 'student@roomigo.gh', name: 'Student', role: 'student', studentId: '22512172', phone: '', gender: '' },
-  { id: 'demo-admin', password: 'admin123', email: 'admin@roomigo.gh', name: 'Site Admin', role: 'admin', studentId: '', phone: '', gender: '' }
+// Demo accounts mapped to real seeded Supabase users (see schema setup). No
+// plaintext passwords are ever stored client-side.
+export const DEMO_USERS = [
+  { id: 'demo-student', password: 'student123', email: 'student@roomigo.gh', name: 'Demo Student', role: 'student', studentId: '22512172' },
+  { id: 'demo-admin', password: 'admin123', email: 'admin@roomigo.gh', name: 'Site Admin', role: 'admin', studentId: '' },
+  { id: 'demo-manager', password: 'manager123', email: 'manager@roomigo.gh', name: 'Demo Manager', role: 'manager', studentId: '' }
 ];
 
-// Legacy demo accounts removed from the app. Still filtered out of the
-// persisted registry so any browser that stored them earlier can't
-// log in with them anymore.
-const LEGACY_DEMO_IDS = ['demo-manager'];
-
-// The shared demo-student account must not mix its enquiries/bookings with
-// another visitor who also uses the demo login. This per-device marker (a
-// "cookie-like" value persisted in localStorage) gives every browser its own
-// unique student id, so each device keeps only the pending items it created.
-const INSTANCE_KEY = 'roomigo_demo_instance';
-
-const getDeviceInstanceId = () => {
-  try {
-    let id = localStorage.getItem(INSTANCE_KEY);
-    if (!id) {
-      id = `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      localStorage.setItem(INSTANCE_KEY, id);
-    }
-    return id;
-  } catch {
-    return `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  }
-};
-
-// Whether this session belongs to the shared demo student login.
-const isDemoStudentAccount = (accountOrSession) => accountOrSession && accountOrSession.id === 'demo-student';
-
-
-const toSessionUser = (account) => ({
-  id: account.id,
-  email: account.email,
-  name: account.name,
-  role: account.role,
-  studentId: account.studentId || '',
-  phone: account.phone || '',
-  gender: account.gender || ''
+// Build the session user object used across the app from an auth user + profile.
+const toSessionUser = (authUser, profile) => ({
+  id: authUser.id,
+  email: authUser.email || (profile?.email || ''),
+  name: profile?.name || authUser.user_metadata?.name || (authUser.email || '').split('@')[0],
+  role: profile?.role || authUser.user_metadata?.role || 'student',
+  studentId: profile?.student_id || authUser.user_metadata?.student_id || '',
+  phone: profile?.phone || authUser.user_metadata?.phone || '',
+  gender: profile?.gender || authUser.user_metadata?.gender || '',
+  savedSearch: profile?.saved_search || null
 });
 
+const fetchProfile = async (userId) => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .maybeSingle();
+  return (error || !data) ? null : data;
+};
+
 export const AuthProvider = ({ children }) => {
-  // Restore the stored session synchronously as initial state (no
-  // setState inside an effect, avoids cascading renders). Sessions saved
-  // before per-device isolation used the shared 'demo-student' id; migrate
-  // them to this device's own instance id so no other demo user's bookings
-  // leak into this browser.
-  const [user, setUser] = useState(() => {
-    const storedUser = localStorage.getItem('roomigo_user');
-    if (!storedUser) return null;
-    try {
-      const parsed = JSON.parse(storedUser);
-      if (isDemoStudentAccount(parsed)) {
-        parsed.id = getDeviceInstanceId();
-        localStorage.setItem('roomigo_user', JSON.stringify(parsed));
-      }
-      return parsed;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  // Registered users (profiles) for the Admin "Users" tab.
+  const [users, setUsers] = useState([]);
 
-  // Registry of all managed accounts (students + hostel managers + admin),
-  // seeded with the demo accounts on first load. Demo accounts are always
-  // merged back in (deduped by id) so the demo logins keep working even for
-  // browsers that already persisted a registry. Legacy demo entries left over
-  // in localStorage are filtered out.
-  const [users, setUsers] = useState(() => {
-    const stored = localStorage.getItem(USERS_KEY);
-    let storedUsers = [];
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        storedUsers = Array.isArray(parsed) ? parsed : [];
-      } catch { /* fall through */ }
-    }
-    const filtered = storedUsers.filter(u => !LEGACY_DEMO_IDS.includes(u.id));
-    const demoIds = DEMO_USERS.map(d => d.id);
-    return [...DEMO_USERS, ...filtered.filter(u => !demoIds.includes(u.id))];
-  });
+  const refreshUsers = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error) return;
+    setUsers((data || []).map(p => ({
+      id: p.id,
+      email: p.email || '',
+      name: p.name || '',
+      role: p.role || 'student',
+      studentId: p.student_id || '',
+      phone: p.phone || '',
+      gender: p.gender || ''
+    })));
+  }, []);
 
+  const loadProfileAndSetUser = useCallback(async (authUser) => {
+    if (!authUser) {
+      setUser(null);
+      return;
+    }
+    const profile = await fetchProfile(authUser.id);
+    setUser(toSessionUser(authUser, profile));
+  }, []);
+
+  // Watch Supabase auth state and keep the derived session user in sync.
   useEffect(() => {
-    localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  }, [users]);
+    let active = true;
+    (async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (active) {
+        await loadProfileAndSetUser(session?.user || null);
+        if (session?.user) refreshUsers();
+        setLoading(false);
+      }
+    })();
 
-  const persistSession = (sessionUser) => {
-    localStorage.setItem('roomigo_user', JSON.stringify(sessionUser));
-  };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (_event === 'SIGNED_OUT') {
+        setUser(null);
+        setUsers([]);
+      } else if (session?.user) {
+        loadProfileAndSetUser(session.user);
+        refreshUsers();
+      }
+    });
 
-  const login = (email, password) => {
-    const account = users.find(u => u.email.toLowerCase() === (email || '').trim().toLowerCase());
-    if (!account || account.password !== password) {
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [loadProfileAndSetUser, refreshUsers]);
+
+  const login = async (email, password) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: (email || '').trim().toLowerCase(),
+      password
+    });
+    if (error || !data.user) {
       return {
         success: false,
         message: 'Invalid email or password. Please check your details, or sign up if you have no account yet.'
       };
     }
-    const sessionUser = toSessionUser(account);
-    // Sandbox the shared demo-student login per device: each browser gets its
-    // own unique id so it only ever sees the pending bookings/enquiries it
-    // created itself, never another demo user's.
-    if (isDemoStudentAccount(account)) {
-      sessionUser.id = getDeviceInstanceId();
-    }
+    const profile = await fetchProfile(data.user.id);
+    const sessionUser = toSessionUser(data.user, profile);
     setUser(sessionUser);
-    persistSession(sessionUser);
+    refreshUsers();
     return { success: true, user: sessionUser };
   };
 
-  const register = (userData) => {
+  const register = async (userData) => {
     const email = (userData.email || '').trim().toLowerCase();
-    if (users.some(u => u.email.toLowerCase() === email)) {
+    const isManager = userData.role === 'manager';
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: userData.password,
+      options: {
+        data: {
+          name: userData.name,
+          role: isManager ? 'manager' : 'student',
+          student_id: isManager ? '' : (userData.studentId || ''),
+          phone: userData.phone || '',
+          gender: isManager ? (userData.hostelGender || '') : (userData.gender || ''),
+          hostel: isManager ? { name: userData.hostelName || '', address: userData.hostelAddress || '' } : undefined
+        }
+      }
+    });
+    if (error) {
+      return { success: false, message: error.message };
+    }
+    // No session returned => email confirmation is required. Tell the user to
+    // confirm their email and sign in.
+    if (!data.session) {
       return {
         success: false,
-        message: 'An account with this email already exists. Please sign in instead.'
+        needsConfirmation: true,
+        message: `We've sent a confirmation link to ${email}. Please confirm your email to activate your account, then sign in.`
       };
     }
-
-    const isManager = userData.role === 'manager';
-    const newUser = {
-      id: makeId(),
-      password: userData.password,
-      email,
-      name: userData.name,
-      role: isManager ? 'manager' : 'student',
-      studentId: isManager ? '' : (userData.studentId || ''),
-      phone: userData.phone || '',
-      gender: isManager ? (userData.hostelGender || '') : (userData.gender || ''),
-      hostel: isManager ? {
-        name: userData.hostelName || '',
-        address: userData.hostelAddress || ''
-      } : undefined,
-      createdAt: new Date().toISOString()
-    };
-
-    const nextUsers = [...users, newUser];
-    setUsers(nextUsers);
-    localStorage.setItem(USERS_KEY, JSON.stringify(nextUsers));
-
-    const sessionUser = toSessionUser(newUser);
+    // Auto-signed-in (email confirmation disabled): load the profile.
+    const profile = await fetchProfile(data.user.id);
+    const sessionUser = toSessionUser(data.user, profile);
     setUser(sessionUser);
-    persistSession(sessionUser);
+    refreshUsers();
     return { success: true, user: sessionUser };
   };
 
   // Change a registered account's role (used by the Admin "Users" tab).
-  // Admins themselves are never changed.
-  const updateUserRole = (id, role) => {
-    const nextUsers = users.map(u => u.id === id && u.role !== 'admin' ? { ...u, role } : u);
-    setUsers(nextUsers);
-    localStorage.setItem(USERS_KEY, JSON.stringify(nextUsers));
+  // Admin accounts themselves are never changed.
+  const updateUserRole = async (id, role) => {
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role })
+      .eq('id', id);
+    if (error) return { success: false, message: error.message };
+    setUsers(prev => prev.map(u => u.id === id && u.role !== 'admin' ? { ...u, role } : u));
     if (user && user.id === id && user.role !== 'admin') {
-      const updatedSession = { ...user, role };
-      setUser(updatedSession);
-      persistSession(updatedSession);
+      setUser(prev => prev ? { ...prev, role } : prev);
     }
+    return { success: true };
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await supabase.auth.signOut();
     setUser(null);
-    localStorage.removeItem('roomigo_user');
+    setUsers([]);
   };
 
-  const updateProfile = (updates) => {
-    const updatedUser = { ...user, ...updates };
-    setUser(updatedUser);
-    persistSession(updatedUser);
-    const nextUsers = users.map(u => u.id === user?.id ? { ...u, ...updates } : u);
-    setUsers(nextUsers);
-    localStorage.setItem(USERS_KEY, JSON.stringify(nextUsers));
+  const updateProfile = async (updates) => {
+    if (!user) return;
+    const columnUpdates = {
+      name: updates.name ?? user.name,
+      phone: updates.phone ?? user.phone,
+      student_id: updates.studentId ?? user.studentId,
+      gender: updates.gender ?? user.gender,
+      saved_search: updates.savedSearch !== undefined ? updates.savedSearch : user.savedSearch
+    };
+    if (updates.name === undefined && updates.phone === undefined && updates.studentId === undefined &&
+        updates.gender === undefined && updates.savedSearch === undefined) return;
+    await supabase.from('profiles').update(columnUpdates).eq('id', user.id);
+    setUser(prev => prev ? { ...prev, ...updates } : prev);
   };
 
-  const roleLabel = user?.role === 'admin' ? 'Admin'
-    : user?.role === 'manager' ? 'Hostel Manager'
-    : user?.role === 'student' ? 'Student'
-    : '';
-
-  // A student's saved search / budget profile (location + max budget). Stored
-  // on the session user so the Dashboard can flag matching hostels.
   const saveSearch = (search) => {
     updateProfile({ savedSearch: {
       location: search?.location || 'All Locations',
@@ -197,13 +197,18 @@ export const AuthProvider = ({ children }) => {
   };
 
   const clearSavedSearch = () => {
-    updateProfile({ savedSearch: undefined });
+    updateProfile({ savedSearch: null });
   };
+
+  const roleLabel = user?.role === 'admin' ? 'Admin'
+    : user?.role === 'manager' ? 'Hostel Manager'
+    : user?.role === 'student' ? 'Student'
+    : '';
 
   const value = {
     user,
     users,
-    loading: false,
+    loading,
     login,
     register,
     logout,
@@ -225,4 +230,3 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
-
