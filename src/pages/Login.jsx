@@ -9,24 +9,31 @@ const Login = () => {
   usePageTitle('Sign In — Roomigo');
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.email || !formData.password) {
       setError('Please fill in all fields');
       return;
     }
-    const result = login(formData.email, formData.password);
-    if (!result.success) {
-      setError(result.message);
-      return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const result = await login(formData.email, formData.password);
+      if (!result.success) {
+        setError(result.message);
+        return;
+      }
+      const role = result.user?.role || 'student';
+      if (role === 'admin') navigate('/admin');
+      else if (role === 'manager') navigate('/manager');
+      else navigate('/dashboard');
+    } finally {
+      setSubmitting(false);
     }
-    const role = result.user?.role || 'student';
-    if (role === 'admin') navigate('/admin');
-    else if (role === 'manager') navigate('/manager');
-    else navigate('/dashboard');
   };
 
   return (
@@ -60,7 +67,9 @@ const Login = () => {
             />
           </div>
 
-          <button type="submit" className="auth-btn">Sign In</button>
+          <button type="submit" className="auth-btn" disabled={submitting}>
+            {submitting ? 'Signing in...' : 'Sign In'}
+          </button>
         </form>
 
         <div className="demo-credentials">

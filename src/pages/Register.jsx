@@ -18,6 +18,7 @@ const Register = () => {
     rooms: '', availableRooms: '', roomTypes: [], roomPrices: {}, roomImages: {}, hostelGender: 'Mixed', amenities: [], images: [], description: ''
   });
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const { register } = useAuth();
   const { addProperty } = useProperty();
   const navigate = useNavigate();
@@ -47,7 +48,7 @@ const Register = () => {
     setFormData({ ...formData, roomPrices: { ...formData.roomPrices, [rt]: value } });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.email || !formData.password) {
       setError('Please fill in your name, email and password.');
@@ -66,10 +67,16 @@ const Register = () => {
       setError('Please set a price — either a starting price or a price for each selected room configuration.');
       return;
     }
-    const result = register(formData);
-    if (!result.success) {
-      setError(result.message);
-      return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const result = await register(formData);
+      if (!result.success) {
+        setError(result.message);
+        return;
+      }
+    } finally {
+      setSubmitting(false);
     }
     if (formData.role === 'manager') {
       const roomPrices = {};
@@ -291,8 +298,8 @@ const Register = () => {
             </div>
           )}
 
-          <button type="submit" className="auth-btn">
-            {formData.role === 'manager' ? 'Create Manager Account & My Hostel' : 'Create Account'}
+          <button type="submit" className="auth-btn" disabled={submitting}>
+            {submitting ? 'Creating account...' : (formData.role === 'manager' ? 'Create Manager Account & My Hostel' : 'Create Account')}
           </button>
         </form>
         
