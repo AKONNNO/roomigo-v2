@@ -36,6 +36,16 @@ const fetchProfile = async (userId) => {
   return (error || !data) ? null : data;
 };
 
+// Map Supabase auth errors to friendly messages. 429 is the Auth endpoint
+// rate limit (e.g. sign-up / login attempts from the same IP within an hour).
+const authErrorMessage = (error) => {
+  if (!error) return 'Something went wrong. Please try again.';
+  if (error.status === 429) {
+    return 'Too many attempts from this network. Please wait a few minutes and try again.';
+  }
+  return error.message || 'Something went wrong. Please try again.';
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -102,7 +112,10 @@ export const AuthProvider = ({ children }) => {
       email: (email || '').trim().toLowerCase(),
       password
     });
-    if (error || !data.user) {
+    if (error) {
+      return { success: false, message: authErrorMessage(error) };
+    }
+    if (!data.user) {
       return {
         success: false,
         message: 'Invalid email or password. Please check your details, or sign up if you have no account yet.'
@@ -133,7 +146,7 @@ export const AuthProvider = ({ children }) => {
       }
     });
     if (error) {
-      return { success: false, message: error.message };
+      return { success: false, message: authErrorMessage(error) };
     }
     // No session returned => email confirmation is required. Tell the user to
     // confirm their email and sign in.
