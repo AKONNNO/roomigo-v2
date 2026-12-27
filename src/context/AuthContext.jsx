@@ -1,238 +1,225 @@
 // AuthContext — developed by Prince Korankye Akonno
-// Self-contained authentication that persists users and the session in
-// localStorage. The app is local-first (see AI_RULES.md): this keeps login,
-// sign-up and role-based routing working reliably with no dependency on the
-// hosted Supabase Auth service. The session/user shape (name, role, studentId,
-// phone, gender, savedSearch) is preserved exactly, so the UI keeps working
-// unchanged. Demo accounts are seeded on first run; passwords are hashed
-// (SHA-256 salted with the email) so no plaintext passwords are stored.
-import { useState, useEffect, useCallback, useRef } from 'react';
+// Durable authentication backed by Supabase Auth (email/password) with the user
+// profile stored in Postgres (public.profiles). Sessions are persisted and
+// auto-refreshed by Supabase, so a sign-in survives page reloads, cache clears
+// and different browsers/devices. Demo accounts are seeded in the database:
+//   student@roomigo.gh / student123   (student)
+//   admin@roomigo.gh   / admin123     (admin)
+//   manager@roomigo.gh / manager123   (manager)
+// The session/user shape (name, role, studentId, phone, gender, savedSearch)
+// is preserved exactly, so the UI keeps working unchanged.
+import { useState, useEffect, useCallback } from 'react';
 import { AuthContext } from './auth-context';
+import { supabase } from '../integrations/supabase/client';
 
-const USERS_KEY = 'roomigo_users';
-const SESSION_KEY = 'roomigo_session';
-
-// Demo accounts seeded on first use of the app.
 export const DEMO_USERS = [
-  { email: 'student@roomigo.gh', password: 'student123', name: 'Demo Student', role: 'student', studentId: '22512172' },
-  { email: 'admin@roomigo.gh', password: 'admin123', name: 'Site Admin', role: 'admin', studentId: '' },
-  { email: 'manager@roomigo.gh', password: 'manager123', name: 'Demo Manager', role: 'manager', studentId: '' }
+  { email: 'student@roomigo.gh', password: 'student123', name: 'Demo Student', role: 'student' },
+  { email: 'admin@roomigo.gh', password: 'admin123', name: 'Site Admin', role: 'admin' },
+  { email: 'manager@roomigo.gh', password: 'manager123', name: 'Demo Manager', role: 'manager' }
 ];
 
-const newId = () =>
-  (typeof crypto !== 'undefined' && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-
-// SHA-256 hash of the password salted with the (lowercased) email. Falls back
-// to a deterministic FNV-1a hash in non-secure contexts (no crypto.subtle).
-const hashPassword = async (password, email) => {
-  const input = `${email.trim().toLowerCase()}:${password}`;
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const data = new TextEncoder().encode(input);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-  let h = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return 'fnv1a:' + h.toString(16);
-};
-
-const readUsers = () => {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveUsers = (list) => {
-  try {
-    localStorage.setItem(USERS_KEY, JSON.stringify(list));
-  } catch (err) {
-    // localStorage can be unavailable/quota-limited; keep in-memory working.
-    console.warn('Could not persist users to localStorage:', err.message);
-  }
-};
-
-const readSession = () => {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const saveSession = (id) => {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ id }));
-  } catch (err) {
-    console.warn('Could not persist session to localStorage:', err.message);
-  }
-};
-
-const clearSession = () => {
-  try {
-    localStorage.removeItem(SESSION_KEY);
-  } catch { /* noop */ }
-};
-
-// Build the session user object used across the app from a stored record.
-const toSessionUser = (record) => ({
-  id: record.id,
-  email: record.email,
-  name: record.name,
-  role: record.role || 'student',
-  studentId: record.studentId || '',
-  phone: record.phone || '',
-  gender: record.gender || '',
-  savedSearch: record.savedSearch || null
+// Map a profiles row (snake_case columns) to the camelCase user object the rest
+// of the app expects.
+const toSessionUser = (p) => ({
+  id: p.id,
+  email: p.email || '',
+  name: p.name || '',
+  role: p.role || 'student',
+  studentId: p.student_id || '',
+  phone: p.phone || '',
+  gender: p.gender || '',
+  savedSearch: p.saved_search || null
 });
+
+// Fallback built straight from the Supabase auth user + sign-up metadata, used
+// if the profile row has not flushed yet (the handle_new_user trigger writes it).
+const toSessionUserFromAuth = (authUser) => {
+  const m = authUser.user_metadata || {};
+  return {
+    id: authUser.id,
+    email: authUser.email || '',
+    name: m.name || '',
+    role: m.role || 'student',
+    studentId: m.student_id || '',
+    phone: m.phone || '',
+    gender: m.gender || '',
+    savedSearch: null
+  };
+};
+
+// Fetch the profile row for a signed-in user (falls back to auth metadata).
+const fetchProfile = async (authUser) => {
+  const { data } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', authUser.id)
+    .maybeSingle();
+  return data ? toSessionUser(data) : toSessionUserFromAuth(authUser);
+};
+
+// Load every profile the current user may see (admin sees all via RLS).
+const fetchUsers = async () => {
+  const { data } = await supabase.from('profiles').select('*').order('created_at');
+  return data ? data.map(toSessionUser) : [];
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const seededRef = useRef(false);
 
-  // Seed the demo accounts once (idempotent). Also the source of truth for
-  // the Admin "Users" tab.
-  const ensureSeeded = useCallback(async () => {
-    if (seededRef.current) return;
-    seededRef.current = true;
-    const existing = readUsers();
-    if (existing.length > 0) {
-      setUsers(existing);
+  const applyUser = useCallback(async (authUser) => {
+    if (!authUser) {
+      setUser(null);
+      setUsers([]);
       return;
     }
-    const seeded = await Promise.all(DEMO_USERS.map(async d => ({
-      id: newId(),
-      email: d.email.trim().toLowerCase(),
-      name: d.name,
-      role: d.role,
-      studentId: d.studentId || '',
-      phone: '',
-      gender: '',
-      savedSearch: null,
-      passwordHash: await hashPassword(d.password, d.email),
-      createdAt: new Date().toISOString()
-    })));
-    saveUsers(seeded);
-    setUsers(seeded);
+    try {
+      const sessionUser = await fetchProfile(authUser);
+      setUser(sessionUser);
+      setUsers(await fetchUsers());
+    } catch {
+      // Offline / unreachable DB: fall back to the auth user's own metadata so
+      // the session still works without the profiles table.
+      setUser(toSessionUserFromAuth(authUser));
+      setUsers([]);
+    }
   }, []);
 
-  // Restore the persisted session and finish booting.
+  // Restore the persisted session and keep listening for auth changes.
   useEffect(() => {
     let active = true;
     (async () => {
-      await ensureSeeded();
+      const { data: { session } } = await supabase.auth.getSession();
       if (!active) return;
-      const session = readSession();
-      const all = readUsers();
-      const current = session ? all.find(u => u.id === session.id) : null;
-      setUser(current ? toSessionUser(current) : null);
+      await applyUser(session?.user || null);
+      if (!active) return;
       setLoading(false);
     })();
-    return () => { active = false; };
-  }, [ensureSeeded]);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // Defer so we never call the Supabase client synchronously from inside the
+      // auth state callback (avoids recursive token-refresh cycles).
+      setTimeout(() => {
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          applyUser(session?.user || null);
+        } else if (event === 'SIGNED_OUT') {
+          setUser(null);
+          setUsers([]);
+        }
+      }, 0);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [applyUser]);
 
   const login = async (email, password) => {
-    await ensureSeeded();
-    const em = (email || '').trim().toLowerCase();
-    if (!em || !password) {
+    if (!email || !password) {
       return { success: false, message: 'Please fill in all fields.' };
     }
-    const found = users.find(u => u.email === em);
-    const hash = found ? await hashPassword(password, em) : null;
-    if (!found || hash !== found.passwordHash) {
-      return {
-        success: false,
-        message: 'Invalid email or password. Please check your details, or sign up if you have no account yet.'
-      };
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: String(email).trim(),
+      password: String(password)
+    });
+    if (error) {
+      let message = error.message;
+      if (/invalid login credentials/i.test(message)) {
+        message = 'Invalid email or password. Please check your details, or sign up if you have no account yet.';
+      } else if (error.status === 429 || /rate limit/i.test(message)) {
+        message = 'Too many sign-in attempts. Please wait a moment and try again.';
+      }
+      return { success: false, message };
     }
-    const sessionUser = toSessionUser(found);
+    const sessionUser = data.user ? await fetchProfile(data.user) : null;
     setUser(sessionUser);
-    saveSession(found.id);
+    setUsers(await fetchUsers());
     return { success: true, user: sessionUser };
   };
 
   const register = async (userData) => {
-    await ensureSeeded();
-    const email = (userData.email || '').trim().toLowerCase();
+    const email = String(userData.email || '').trim().toLowerCase();
     if (!email || !userData.password || !userData.name) {
       return { success: false, message: 'Please fill in your name, email and password.' };
     }
-    if (users.some(u => u.email === email)) {
-      return { success: false, message: `An account with ${email} already exists. Please sign in instead.` };
-    }
     const isManager = userData.role === 'manager';
-    const record = {
-      id: newId(),
-      email,
+    const metadata = {
       name: String(userData.name).trim(),
       role: isManager ? 'manager' : 'student',
-      studentId: isManager ? '' : (userData.studentId || ''),
+      student_id: isManager ? '' : (userData.studentId || ''),
       phone: userData.phone || '',
-      gender: isManager ? (userData.hostelGender || '') : (userData.gender || ''),
-      savedSearch: null,
-      passwordHash: await hashPassword(userData.password, email),
-      createdAt: new Date().toISOString()
+      gender: isManager ? (userData.hostelGender || '') : (userData.gender || '')
     };
-    const next = [...users, record];
-    saveUsers(next);
-    setUsers(next);
-    const sessionUser = toSessionUser(record);
+    const callbackUrl = new URL('/auth/callback', window.location.origin).href;
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: String(userData.password),
+      options: { data: metadata, emailRedirectTo: callbackUrl }
+    });
+    if (error) return { success: false, message: error.message };
+
+    // When the project requires email confirmation, signUp returns no session —
+    // the user must click the link in the confirmation email to finish.
+    if (!data.session) {
+      return {
+        success: false,
+        requiresConfirmation: true,
+        message: `Almost there! Check ${email} and click the confirmation link to finish creating your account.`
+      };
+    }
+
+    const sessionUser = data.user ? await fetchProfile(data.user) : null;
     setUser(sessionUser);
-    saveSession(record.id);
+    setUsers(await fetchUsers());
     return { success: true, user: sessionUser };
   };
 
   // Change a registered account's role (used by the Admin "Users" tab).
   // Admin accounts themselves are never changed.
   const updateUserRole = async (id, role) => {
-    const next = users.map(u => (u.id === id && u.role !== 'admin') ? { ...u, role } : u);
-    saveUsers(next);
-    setUsers(next);
-    if (user && user.id === id && user.role !== 'admin') {
-      setUser(prev => prev ? { ...prev, role } : prev);
+    const target = users.find(u => u.id === id);
+    if (!target || target.role === 'admin') {
+      return { success: false, message: 'Admin accounts cannot be changed.' };
     }
+    const { error } = await supabase.from('profiles').update({ role }).eq('id', id);
+    if (error) return { success: false, message: error.message };
+    setUsers(await fetchUsers());
+    if (user && user.id === id) setUser(prev => (prev ? { ...prev, role } : prev));
     return { success: true };
   };
 
-  const logout = () => {
-    clearSession();
+  const logout = async () => {
+    await supabase.auth.signOut();
     setUser(null);
+    setUsers([]);
   };
 
   const updateProfile = async (updates) => {
-    if (!user) return;
-    if (updates.name === undefined && updates.phone === undefined && updates.studentId === undefined &&
-        updates.gender === undefined && updates.savedSearch === undefined) return;
-    const next = users.map(u => u.id === user.id ? {
-      ...u,
-      name: updates.name ?? u.name,
-      phone: updates.phone ?? u.phone,
-      studentId: updates.studentId ?? u.studentId,
-      gender: updates.gender ?? u.gender,
-      savedSearch: updates.savedSearch !== undefined ? updates.savedSearch : u.savedSearch
-    } : u);
-    saveUsers(next);
-    setUsers(next);
-    setUser(prev => prev ? { ...prev, ...updates } : prev);
+    if (!user) return { success: false };
+    const patch = {
+      name: updates.name,
+      phone: updates.phone,
+      student_id: updates.studentId,
+      gender: updates.gender,
+      saved_search: updates.savedSearch !== undefined ? updates.savedSearch : undefined
+    };
+    Object.keys(patch).forEach(k => patch[k] === undefined && delete patch[k]);
+    if (Object.keys(patch).length === 0) return { success: false };
+    const { error } = await supabase.from('profiles').update(patch).eq('id', user.id);
+    if (error) return { success: false, message: error.message };
+    setUser(prev => (prev ? { ...prev, ...updates } : prev));
+    setUsers(await fetchUsers());
+    return { success: true };
   };
 
   const saveSearch = (search) => {
-    updateProfile({ savedSearch: {
-      location: search?.location || 'All Locations',
-      maxBudget: Math.max(0, Number(search?.maxBudget) || 0),
-      savedAt: new Date().toISOString()
-    } });
+    updateProfile({
+      savedSearch: {
+        location: search?.location || 'All Locations',
+        maxBudget: Math.max(0, Number(search?.maxBudget) || 0),
+        savedAt: new Date().toISOString()
+      }
+    });
   };
 
   const clearSavedSearch = () => {

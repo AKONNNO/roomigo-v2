@@ -85,7 +85,7 @@ const Register = () => {
         if (!Number.isNaN(v) && v > 0) roomPrices[rt] = v;
       });
       const firstRoomPrice = roomPrices[formData.roomTypes[0]];
-      addProperty({
+      const propRes = await addProperty({
         name: formData.hostelName,
         address: formData.hostelAddress,
         distance: formData.distance,
@@ -101,7 +101,11 @@ const Register = () => {
         description: formData.description,
         images: formData.images,
         manager: { name: formData.name, phone: formData.phone, email: formData.email.trim().toLowerCase() }
-      });
+      }, result.user?.id);
+      if (!propRes?.success) {
+        setError(propRes?.message || 'Your account was created, but your hostel could not be saved. Please add it from the Manager panel.');
+        return;
+      }
       navigate('/manager');
     } else {
       navigate('/dashboard');

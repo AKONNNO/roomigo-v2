@@ -14,7 +14,7 @@ const Payment = () => {
   const { enquiryId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { enquiries } = useBooking();
+  const { enquiries, loading } = useBooking();
   const { getProperty } = useProperty();
 
   const enquiry = enquiries.find(e => String(e.id) === String(enquiryId));
@@ -33,8 +33,8 @@ const Payment = () => {
     return (
       <div className="payment-page">
         <div className="payment-not-found">
-          <h2>Payment link not found</h2>
-          <p>This enquiry no longer exists or the payment link is invalid.</p>
+          <h2>{loading ? 'Loading...' : 'Payment link not found'}</h2>
+          <p>{loading ? 'Fetching your enquiry details…' : 'This enquiry no longer exists or the payment link is invalid.'}</p>
           <Link to="/dashboard" className="payment-btn-secondary">Back to Dashboard</Link>
         </div>
       </div>

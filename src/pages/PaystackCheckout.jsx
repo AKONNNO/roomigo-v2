@@ -30,7 +30,7 @@ const PaystackCheckout = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { enquiries, recordPayment } = useBooking();
+  const { enquiries, recordPayment, loading } = useBooking();
   const { getProperty } = useProperty();
 
   const enquiry = enquiries.find(e => String(e.id) === String(enquiryId));
@@ -66,9 +66,15 @@ const PaystackCheckout = () => {
     if (!canPay) return undefined;
     if (!PAYSTACK_PUBLIC_KEY && stage === 'processing' && !processingRef.current) {
       processingRef.current = true;
-      const timer = setTimeout(() => {
-        recordPayment(enquiry.id, { method, provider, phone, reference: 'DEMO' });
-        setStage('success');
+      const timer = setTimeout(async () => {
+        const res = await recordPayment(enquiry.id, { method, provider, phone, reference: 'DEMO' });
+        processingRef.current = false;
+        if (res && res.success) {
+          setStage('success');
+        } else {
+          setError(res?.message || 'Payment could not be recorded. Please try again.');
+          setStage('failed');
+        }
       }, 2200);
       return () => clearTimeout(timer);
     }
@@ -86,24 +92,29 @@ const PaystackCheckout = () => {
     return (
       <div className="payment-page">
         <div className="payment-not-found">
-          <h2>Checkout unavailable</h2>
-          <p>The enquiry linked to this checkout no longer exists.</p>
+          <h2>{loading ? 'Loading...' : 'Checkout unavailable'}</h2>
+          <p>{loading ? 'Fetching your payment details…' : 'The enquiry linked to this checkout no longer exists.'}</p>
           <Link to="/dashboard" className="payment-btn-secondary">Back to Dashboard</Link>
         </div>
       </div>
     );
   }
 
-  const handleSuccess = (response) => {
+  const handleSuccess = async (response) => {
     processingRef.current = false;
     if (!canPay) return;
-    recordPayment(enquiry.id, {
+    const res = await recordPayment(enquiry.id, {
       method,
       provider,
       phone,
       reference: response?.reference || 'PAYSTACK'
     });
-    setStage('success');
+    if (res && res.success) {
+      setStage('success');
+    } else {
+      setError(res?.message || 'Payment could not be recorded. Please try again.');
+      setStage('failed');
+    }
   };
 
 

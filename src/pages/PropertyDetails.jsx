@@ -16,7 +16,7 @@ const PropertyDetails = () => {
   const navigate = useNavigate();
   const { user, isAuthenticated, isStudent } = useAuth();
   const { createEnquiry } = useBooking();
-  const { propertiesList, getProperty, addReview } = useProperty();
+  const { propertiesList, getProperty, addReview, loading } = useProperty();
   const property = getProperty(id);
   const roomTypes = property?.roomTypes || [];
   const [currentImage, setCurrentImage] = useState(0);
@@ -86,6 +86,9 @@ const PropertyDetails = () => {
   usePageTitle(property ? `${property.name} — Roomigo` : 'Property Details — Roomigo');
 
   if (!property) {
+    if (loading) {
+      return <div className="not-found"><h2>Loading…</h2><p>Fetching hostel details.</p></div>;
+    }
     return <div className="not-found"><h2>Property Not Found</h2><button onClick={() => navigate('/search')}>Back to Search</button></div>;
   }
 

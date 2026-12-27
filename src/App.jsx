@@ -14,6 +14,7 @@ import Search from './pages/Search';
 import PropertyDetails from './pages/PropertyDetails';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import AuthCallback from './pages/AuthCallback';
 import Dashboard from './pages/Dashboard';
 import Admin from './pages/Admin';
 import Manager from './pages/Manager';
@@ -41,6 +42,7 @@ function App() {
                       <Route path="/property/:id" element={<PropertyDetails />} />
                       <Route path="/login" element={<Login />} />
                       <Route path="/register" element={<Register />} />
+                      <Route path="/auth/callback" element={<AuthCallback />} />
                       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                       <Route path="/admin" element={<ProtectedRoute roles={['admin']}><Admin /></ProtectedRoute>} />
                       <Route path="/manager" element={<ProtectedRoute roles={['manager', 'admin']}><Manager /></ProtectedRoute>} />

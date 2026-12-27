@@ -1,90 +1,149 @@
 // BookingContext — developed by Prince Korankye Akonno
-// Enquiries and bookings persist in localStorage keyed by user id. They were
-// previously backed by Postgres (public.enquiries / public.bookings); they now
-// live locally so the enquiry -> approval -> payment flow keeps working without
-// depending on the hosted Supabase services (see AI_RULES.md). The public
-// camelCase shapes are unchanged, so all pages keep working as-is.
+// Enquiries and bookings persist in Postgres (public.enquiries / public.bookings)
+// through the Supabase client, so they survive reloads, cache clears and device
+// changes. RLS restricts each user to their own rows (and property owners/admins
+// to the rows on their listings). Payments are recorded server-side via the
+// paystack-verify edge function (a student cannot update their own enquiry row
+// directly). The public camelCase shapes are unchanged, so all pages keep
+// working as-is.
 import { useState, useEffect, useCallback } from 'react';
 import { BookingContext } from './booking-context';
 import { useAuth } from './useAuth';
+import { supabase } from '../integrations/supabase/client';
 import makeId from '../utils/id';
 
-const ENQUIRIES_KEY = 'roomigo_enquiries';
-const BOOKINGS_KEY = 'roomigo_bookings';
+const EDGE_URL = 'https://jjojzlvshkfwxgtwwpmt.supabase.co/functions/v1/paystack-verify';
 
-const readAll = (key) => {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
+const mapEnquiry = (row) => ({
+  id: row.id,
+  propertyId: row.property_id,
+  propertyName: row.property_name,
+  userId: row.user_id || 'guest',
+  roomType: row.room_type,
+  amount: row.amount == null ? null : Number(row.amount),
+  priceType: row.price_type,
+  name: row.name,
+  email: row.email,
+  phone: row.phone,
+  message: row.message,
+  status: row.status,
+  approvedAt: row.approved_at,
+  paymentDeadline: row.payment_deadline,
+  paymentStatus: row.payment_status,
+  paymentMethod: row.payment_method,
+  paymentProvider: row.payment_provider,
+  paymentReference: row.payment_reference,
+  paidAt: row.paid_at,
+  createdAt: row.created_at
+});
 
-const saveAll = (key, rows) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(rows));
-  } catch (err) {
-    // localStorage can be unavailable/quota-limited; keep in-memory working.
-    console.warn(`Could not persist ${key} to localStorage:`, err.message);
-  }
-};
+const mapBooking = (row) => ({
+  id: row.id,
+  propertyId: row.property_id,
+  propertyName: row.property_name,
+  userId: row.user_id || 'guest',
+  status: row.status,
+  data: row.data || null,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at
+});
 
 export const BookingProvider = ({ children }) => {
   const { user } = useAuth();
-  const [bookings, setBookings] = useState(() => readAll(BOOKINGS_KEY));
-  const [enquiries, setEnquiries] = useState(() => readAll(ENQUIRIES_KEY));
-  const [loading, setLoading] = useState(false);
+  const [bookings, setBookings] = useState([]);
+  const [enquiries, setEnquiries] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  // Persist changes back to localStorage.
-  useEffect(() => { saveAll(BOOKINGS_KEY, bookings); }, [bookings]);
-  useEffect(() => { saveAll(ENQUIRIES_KEY, enquiries); }, [enquiries]);
+  // (Re)load every row the current user is allowed to see — RLS decides what
+  // comes back (own rows, rows on owned listings for managers, all rows for
+  // admins), so a plain SELECT is enough.
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [{ data: bRows, error: bErr }, { data: eRows, error: eErr }] = await Promise.all([
+        supabase.from('bookings').select('*').order('created_at', { ascending: false }),
+        supabase.from('enquiries').select('*').order('created_at', { ascending: false })
+      ]);
+      if (!bErr) setBookings((bRows || []).map(mapBooking));
+      if (!eErr) setEnquiries((eRows || []).map(mapEnquiry));
+    } catch {
+      // Offline: leave the lists empty rather than crashing the app.
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll, user?.id]);
 
   const createBooking = async (bookingData) => {
     const row = {
       id: makeId(),
-      propertyId: bookingData.propertyId,
-      propertyName: bookingData.propertyName,
-      userId: user?.id || 'guest',
+      property_id: bookingData.propertyId,
+      property_name: bookingData.propertyName,
+      user_id: user?.id || null,
       status: 'pending',
-      data: bookingData.data || null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      data: bookingData.data || null
     };
-    setBookings(prev => [row, ...prev]);
-    return row;
+    const { data, error } = await supabase.from('bookings').insert(row).select().single();
+    if (error) return { success: false, message: error.message };
+    const mapped = mapBooking(data);
+    setBookings(prev => [mapped, ...prev]);
+    return { success: true, booking: mapped };
   };
 
   const createEnquiry = async (enquiryData) => {
+    if (!user) {
+      return { success: false, message: 'Please sign in to send an enquiry.' };
+    }
     const row = {
       id: makeId(),
-      propertyId: enquiryData.propertyId,
-      propertyName: enquiryData.propertyName,
-      userId: user?.id || 'guest',
-      roomType: enquiryData.roomType,
-      amount: enquiryData.amount,
-      priceType: enquiryData.priceType,
-      name: enquiryData.name,
-      email: enquiryData.email,
-      phone: enquiryData.phone,
-      message: enquiryData.message,
+      property_id: enquiryData.propertyId,
+      property_name: enquiryData.propertyName,
+      user_id: user.id,
+      room_type: enquiryData.roomType != null ? Number(enquiryData.roomType) : null,
+      amount: (enquiryData.amount != null && !Number.isNaN(Number(enquiryData.amount)))
+        ? Number(enquiryData.amount) : null,
+      price_type: enquiryData.priceType || null,
+      name: enquiryData.name || user.name || '',
+      email: enquiryData.email || user.email || '',
+      phone: enquiryData.phone || user.phone || '',
+      message: enquiryData.message || '',
       status: 'pending',
-      createdAt: new Date().toISOString()
+      payment_status: 'pending'
     };
-    setEnquiries(prev => [row, ...prev]);
-    return row;
+    const { data, error } = await supabase.from('enquiries').insert(row).select().single();
+    if (error) return { success: false, message: error.message };
+    const mapped = mapEnquiry(data);
+    setEnquiries(prev => [mapped, ...prev]);
+    return { success: true, enquiry: mapped };
   };
 
   const updateBookingStatus = async (bookingId, status) => {
+    const { error } = await supabase
+      .from('bookings')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', String(bookingId));
+    if (error) return { success: false, message: error.message };
     setBookings(prev => prev.map(b =>
       String(b.id) === String(bookingId) ? { ...b, status, updatedAt: new Date().toISOString() } : b
     ));
+    return { success: true };
   };
 
   // Set an enquiry's status. Extra fields (e.g. paymentDeadline when
   // approving) are passed through `options` and merged onto the enquiry.
   const updateEnquiryStatus = async (enquiryId, status, options = {}) => {
+    const patch = { status };
+    if (options.approvedAt) patch.approved_at = options.approvedAt;
+    if (options.paymentDeadline) patch.payment_deadline = options.paymentDeadline;
+    if (options.paymentStatus) patch.payment_status = options.paymentStatus;
+    const { error } = await supabase
+      .from('enquiries')
+      .update(patch)
+      .eq('id', String(enquiryId));
+    if (error) return { success: false, message: error.message };
     setEnquiries(prev => prev.map(e => {
       if (String(e.id) !== String(enquiryId)) return e;
       const next = { ...e, status };
@@ -93,6 +152,7 @@ export const BookingProvider = ({ children }) => {
       if (options.paymentStatus) next.paymentStatus = options.paymentStatus;
       return next;
     }));
+    return { success: true };
   };
 
   // Approve an enquiry and start the payment window. The manager supplies the
@@ -100,23 +160,44 @@ export const BookingProvider = ({ children }) => {
   const approveEnquiry = async (enquiryId, hours = 48) => {
     const approvedAt = new Date().toISOString();
     const paymentDeadline = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-    await updateEnquiryStatus(enquiryId, 'approved', {
+    return updateEnquiryStatus(enquiryId, 'approved', {
       approvedAt,
       paymentDeadline,
       paymentStatus: 'pending'
     });
   };
 
-  // Record a payment and mark the enquiry paid (drives the approval banner).
+  // Record a payment through the server-side verification function. The enquiry
+  // is only marked paid after the edge function confirms the charge (or the
+  // local demo path — reference "DEMO" without a live Paystack key).
   const recordPayment = async (enquiryId, details = {}) => {
-    setEnquiries(prev => prev.map(e => String(e.id) === String(enquiryId) ? {
-      ...e,
-      paymentStatus: 'paid',
-      paidAt: new Date().toISOString(),
-      paymentMethod: details.method || 'momo',
-      paymentProvider: details.provider || '',
-      paymentReference: details.reference || 'ROOMIGO-' + Math.random().toString(36).slice(2, 10).toUpperCase()
-    } : e));
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const reference = details.reference || '';
+      const res = await fetch(EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: session ? `Bearer ${session.access_token}` : ''
+        },
+        body: JSON.stringify({
+          enquiryId: String(enquiryId),
+          reference,
+          method: details.method || 'momo',
+          provider: details.provider || '',
+          phone: details.phone || '',
+          demo: reference === 'DEMO'
+        })
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload.ok) {
+        return { success: false, message: payload.error || 'Could not record the payment.' };
+      }
+      if (payload.enquiry) syncEnquiryFromServer(mapEnquiry(payload.enquiry));
+      return { success: true, enquiry: payload.enquiry ? mapEnquiry(payload.enquiry) : null };
+    } catch (err) {
+      return { success: false, message: err?.message || 'Could not reach the payment service.' };
+    }
   };
 
   // Merge a server-verified enquiry into local state (used by payment flows).

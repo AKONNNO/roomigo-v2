@@ -1,57 +1,54 @@
 // NotificationsContext — developed by Prince Korankye Akonno
-import { useState, useEffect, useMemo } from 'react';
+// Per-user "last seen" timestamps for approved enquiries persist in Postgres
+// (public.notification_states). A student keeps seeing a "new" marker on
+// approved-but-unpaid enquiries until they visit the dashboard / click a
+// notification, which records the current time. RLS keeps each user to their
+// own row.
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { NotificationsContext } from './notifications-context';
 import { useAuth } from './useAuth';
 import { useBooking } from './useBooking';
-
-// Per-user "last seen" timestamps for approved enquiries. A student keeps
-// seeing a "new" marker on approved-but-unpaid enquiries until they visit the
-// dashboard / click a notification, which records the current time.
-const SEEN_KEY = 'roomigo_notifications_seen';
-
-const readSeen = () => {
-  try {
-    const stored = localStorage.getItem(SEEN_KEY);
-    if (!stored) return {};
-    const parsed = JSON.parse(stored);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-};
+import { supabase } from '../integrations/supabase/client';
 
 export const NotificationsProvider = ({ children }) => {
   const { user } = useAuth();
   const { enquiries } = useBooking();
-  const [seen, setSeen] = useState(readSeen);
+  const [lastSeenAt, setLastSeenAt] = useState(null);
 
+  // Load the student's last-seen timestamp.
   useEffect(() => {
-    try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
-    } catch (err) {
-      console.warn('Could not persist notification seen-state:', err.message);
+    if (!user) {
+      setLastSeenAt(null);
+      return;
     }
-  }, [seen]);
-
-  const userId = user?.id || null;
-  const lastSeenAt = userId ? (seen[userId] || null) : null;
+    (async () => {
+      const { data, error } = await supabase
+        .from('notification_states')
+        .select('last_seen_at')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (!error && data?.last_seen_at) setLastSeenAt(data.last_seen_at);
+    })();
+  }, [user]);
 
   // Approved enquiries the student has not marked as seen yet (still unpaid).
   const studentUnreadCount = useMemo(() => {
-    if (!userId || user?.role !== 'student') return 0;
+    if (!user || user?.role !== 'student') return 0;
     return enquiries.filter(e =>
-      e.userId === userId &&
+      e.userId === user.id &&
       e.status === 'approved' &&
       e.paymentStatus !== 'paid' &&
       !isSeenAfter(e, lastSeenAt)
     ).length;
-  }, [enquiries, userId, lastSeenAt, user?.role]);
+  }, [enquiries, user, lastSeenAt]);
 
   // Mark every current notification as seen for this user.
-  const markSeen = () => {
-    if (!userId) return;
-    setSeen(prev => ({ ...prev, [userId]: new Date().toISOString() }));
-  };
+  const markSeen = useCallback(() => {
+    if (!user) return;
+    const now = new Date().toISOString();
+    setLastSeenAt(now);
+    supabase.from('notification_states').upsert({ user_id: user.id, last_seen_at: now });
+  }, [user]);
 
   const value = {
     studentUnreadCount,

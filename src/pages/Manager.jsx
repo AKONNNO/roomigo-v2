@@ -81,9 +81,21 @@ const Manager = () => {
   // the form leaves the manager fields blank.
   const defaultManager = { name: user.name, email: user.email };
 
-  const handleAdd = (form) => { addProperty(buildProperty(form, defaultManager)); setShowAddForm(false); };
-  const handleEdit = (form) => { updateProperty(editing.id, buildProperty(form, defaultManager)); setEditing(null); };
-  const handleInventoryChange = (id, value) => updateInventory(id, value);
+  const handleAdd = async (form) => {
+    const res = await addProperty(buildProperty(form, defaultManager));
+    if (res && !res.success) { window.alert(res.message || 'Could not save your listing.'); return; }
+    setShowAddForm(false);
+  };
+  const handleEdit = async (form) => {
+    const res = await updateProperty(editing.id, buildProperty(form, defaultManager));
+    if (res && !res.success) { window.alert(res.message || 'Could not save your changes.'); return; }
+    setEditing(null);
+  };
+  const handleInventoryChange = (id, value) => {
+    updateInventory(id, value).then(res => {
+      if (res && !res.success) window.alert(res.message || 'Could not update inventory.');
+    });
+  };
   const handleLogout = () => { logout(); navigate('/'); };
 
   return (
@@ -177,7 +189,11 @@ const Manager = () => {
                                     min="0"
                                     max={p.rooms}
                                     value={availabilityFor(rt)}
-                                    onChange={(e) => updateRoomAvailability(p.id, rt, Number(e.target.value))}
+                                    onChange={(e) => {
+                                      updateRoomAvailability(p.id, rt, Number(e.target.value)).then(res => {
+                                        if (res && !res.success) window.alert(res.message || 'Could not update availability.');
+                                      });
+                                    }}
                                     className="inventory-input"
                                   />
                                 </div>

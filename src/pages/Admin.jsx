@@ -64,8 +64,16 @@ const Admin = () => {
 
   usePageTitle('Admin Dashboard — Roomigo');
 
-  const handleAdd = (form) => { addProperty(buildProperty(form)); setShowAddForm(false); };
-  const handleEdit = (form) => { updateProperty(editing.id, buildProperty(form)); setEditing(null); };
+  const handleAdd = async (form) => {
+    const res = await addProperty(buildProperty(form));
+    if (res && !res.success) { window.alert(res.message || 'Could not add the property.'); return; }
+    setShowAddForm(false);
+  };
+  const handleEdit = async (form) => {
+    const res = await updateProperty(editing.id, buildProperty(form));
+    if (res && !res.success) { window.alert(res.message || 'Could not save your changes.'); return; }
+    setEditing(null);
+  };
   const countVerified = propertiesList.filter(p => p.verified).length;
 
   return (
@@ -228,7 +236,11 @@ const Admin = () => {
           title={`Delete "${deleteTarget.name}"?`}
           message="This listing will be permanently removed from the marketplace. This action cannot be undone."
           confirmLabel="Delete"
-          onConfirm={() => { deleteProperty(deleteTarget.id); setDeleteTarget(null); }}
+          onConfirm={async () => {
+            const res = await deleteProperty(deleteTarget.id);
+            if (res && !res.success) { window.alert(res.message || 'Could not delete the property.'); return; }
+            setDeleteTarget(null);
+          }}
           onClose={() => setDeleteTarget(null)}
         />
       )}

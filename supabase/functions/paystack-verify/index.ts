@@ -6,6 +6,12 @@
 // only marked paid after the server confirms the charge succeeded and the
 // amount matches the stored enquiry.
 //
+// Demo mode: when the app runs without a live Paystack secret key (no
+// PAYSTACK_SECRET_KEY secret), a client sending `demo: true` is recorded as
+// paid directly, without contacting Paystack. This keeps the local / capstone
+// demo flow working end-to-end. As soon as PAYSTACK_SECRET_KEY is configured,
+// every payment is verified against Paystack, and `demo` is ignored.
+//
 // Secrets used from the Edge Function environment:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (pre-configured),
 //   PAYSTACK_SECRET_KEY (set in Supabase Console -> Edge Functions -> Secrets)
@@ -49,15 +55,6 @@ serve(async (req) => {
     });
   }
 
-  const secretKey = Deno.env.get('PAYSTACK_SECRET_KEY');
-  if (!secretKey) {
-    log('PAYSTACK_SECRET_KEY not configured');
-    return new Response(JSON.stringify({ ok: false, error: 'PAYSTACK_SECRET_KEY not configured' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
-
   // -- Parse the request body.
   let body;
   try {
@@ -68,10 +65,20 @@ serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
-  const { enquiryId, reference, method, provider, phone } = body || {};
+  const { enquiryId, reference, method, provider, phone, demo } = body || {};
   if (!enquiryId || !reference) {
     return new Response(JSON.stringify({ ok: false, error: 'enquiryId and reference are required' }), {
       status: 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  const secretKey = Deno.env.get('PAYSTACK_SECRET_KEY');
+  const demoMode = demo === true;
+  if (!secretKey && !demoMode) {
+    log('PAYSTACK_SECRET_KEY not configured');
+    return new Response(JSON.stringify({ ok: false, error: 'PAYSTACK_SECRET_KEY not configured' }), {
+      status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
@@ -130,31 +137,39 @@ serve(async (req) => {
     });
   }
 
-  // -- Verify the transaction server-side with Paystack.
-  const verifyUrl = `${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`;
-  let verifyRes;
-  try {
-    verifyRes = await fetch(verifyUrl, {
-      headers: { Authorization: `Bearer ${secretKey}` },
-    });
-  } catch (err) {
-    log('paystack verify network error', { error: String(err) });
-    return new Response(JSON.stringify({ ok: false, error: 'Could not reach Paystack, please try again.' }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+  // -- Verify the transaction. With a secret key configured we always verify
+  // against Paystack; otherwise the demo path (reference "DEMO") records the
+  // payment locally without contacting Paystack.
+  let tx = null;
+  if (secretKey) {
+    const verifyUrl = `${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`;
+    let verifyRes;
+    try {
+      verifyRes = await fetch(verifyUrl, {
+        headers: { Authorization: `Bearer ${secretKey}` },
+      });
+    } catch (err) {
+      log('paystack verify network error', { error: String(err) });
+      return new Response(JSON.stringify({ ok: false, error: 'Could not reach Paystack, please try again.' }), {
+        status: 502,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const verification = await verifyRes.json();
+    if (!verifyRes.ok || !verification?.status) {
+      log('paystack verify non-2xx', { status: verifyRes.status, body: verification });
+      return new Response(JSON.stringify({ ok: false, error: 'Paystack could not verify this transaction.' }), {
+        status: 502,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    tx = verification?.data || {};
+  } else if (demoMode) {
+    // Demo path: no live key, so simulate a successful matching charge.
+    tx = { status: 'success', amount: Math.round(amount * 100), reference };
   }
 
-  const verification = await verifyRes.json();
-  if (!verifyRes.ok || !verification?.status) {
-    log('paystack verify non-2xx', { status: verifyRes.status, body: verification });
-    return new Response(JSON.stringify({ ok: false, error: 'Paystack could not verify this transaction.' }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
-
-  const tx = verification?.data || {};
   const paidInGhs = Number(tx?.amount) / 100; // Paystack returns amount in pesewas
   const success = tx?.status === 'success';
 
@@ -199,7 +214,7 @@ serve(async (req) => {
     });
   }
 
-  log('payment verified and recorded', { enquiryId, reference });
+  log('payment verified and recorded', { enquiryId, reference, demo: demoMode });
   return new Response(JSON.stringify({ ok: true, enquiry: mapEnquiry(updated) }), {
     status: 200,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
