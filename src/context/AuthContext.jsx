@@ -157,7 +157,10 @@ export const AuthProvider = ({ children }) => {
       body: { email, password: String(userData.password), metadata }
     });
     if (fnError || fnData?.error) {
-      const message = fnData?.error || String(fnError?.message || '');
+      let message = fnData?.error || String(fnError?.message || '');
+      if (/rate limit/i.test(message)) {
+        message = 'Too many account-creation attempts for this email recently. Please wait about an hour and try again, or sign in if your account was already created.';
+      }
       return { success: false, message: message || 'Could not create your account. Please try again.' };
     }
 
@@ -166,7 +169,13 @@ export const AuthProvider = ({ children }) => {
       email,
       password: String(userData.password)
     });
-    if (error) return { success: false, message: error.message };
+    if (error) {
+      let message = error.message;
+      if (error.status === 429 || /rate limit/i.test(message)) {
+        message = 'Too many sign-in attempts. Please wait a moment and try again.';
+      }
+      return { success: false, message };
+    }
 
     const sessionUser = data.user ? await fetchProfile(data.user) : null;
     setUser(sessionUser);

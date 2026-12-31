@@ -50,6 +50,8 @@ serve(async (req) => {
       let message = error.message
       if (/already registered/i.test(message)) {
         message = "An account with this email already exists. Please sign in instead."
+      } else if (/rate limit/i.test(message)) {
+        message = "Too many account-creation attempts for this email recently. Please wait about an hour and try again, or sign in if your account was already created."
       }
       return new Response(JSON.stringify({ error: message }), { status: 400, headers: corsHeaders })
     }
