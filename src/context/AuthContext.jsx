@@ -150,23 +150,23 @@ export const AuthProvider = ({ children }) => {
       phone: userData.phone || '',
       gender: isManager ? (userData.hostelGender || '') : (userData.gender || '')
     };
-    const callbackUrl = new URL('/auth/callback', window.location.origin).href;
-    const { data, error } = await supabase.auth.signUp({
+
+    // Create the account server-side with the email pre-confirmed, so no
+    // confirmation email/link is needed and the user can be signed straight in.
+    const { data: fnData, error: fnError } = await supabase.functions.invoke('signup', {
+      body: { email, password: String(userData.password), metadata }
+    });
+    if (fnError || fnData?.error) {
+      const message = fnData?.error || String(fnError?.message || '');
+      return { success: false, message: message || 'Could not create your account. Please try again.' };
+    }
+
+    // Auto sign-in with the new credentials — the account is already confirmed.
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
-      password: String(userData.password),
-      options: { data: metadata, emailRedirectTo: callbackUrl }
+      password: String(userData.password)
     });
     if (error) return { success: false, message: error.message };
-
-    // When the project requires email confirmation, signUp returns no session —
-    // the user must click the link in the confirmation email to finish.
-    if (!data.session) {
-      return {
-        success: false,
-        requiresConfirmation: true,
-        message: `Almost there! Check ${email} and click the confirmation link to finish creating your account.`
-      };
-    }
 
     const sessionUser = data.user ? await fetchProfile(data.user) : null;
     setUser(sessionUser);
