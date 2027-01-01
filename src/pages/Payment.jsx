@@ -1,6 +1,6 @@
 // Payment page — developed by Prince Korankye Akonno
 import { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { Smartphone, CreditCard, Lock, BadgeCheck, ArrowLeft, ShieldCheck, Timer } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
@@ -10,9 +10,12 @@ import useCountdown from '../hooks/useCountdown';
 import usePageTitle from '../hooks/usePageTitle';
 import './Payment.css';
 
+// Hosted Paystack payment page the student is sent to for payment. Fixed
+// constant — never derived from user input (avoids open-redirect issues).
+const PAYSTACK_SHOP_URL = 'https://paystack.shop/pay/015uyko2mg';
+
 const Payment = () => {
   const { enquiryId } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { enquiries, loading } = useBooking();
   const { getProperty } = useProperty();
@@ -59,10 +62,11 @@ const Payment = () => {
       return;
     }
     setError('');
-    // NOTE: the amount is intentionally NOT passed via the URL. The checkout
-    // derives it from the stored enquiry so it cannot be tampered with.
-    const qs = new URLSearchParams({ method, provider: provider || '', phone: phone || '' });
-    navigate(`/paystack/${enquiry.id}?${qs.toString()}`);
+    // NOTE: the amount is intentionally NOT passed to the payment page. The
+    // Paystack shop link is a fixed merchant checkout configured on the
+    // Paystack dashboard, so the price is controlled there.
+    // Opens in a new tab so the student can return to Roomigo afterwards.
+    window.open(PAYSTACK_SHOP_URL, '_blank', 'noopener,noreferrer');
   };
 
   const renderStatus = () => {
