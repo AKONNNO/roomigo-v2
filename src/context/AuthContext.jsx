@@ -109,13 +109,23 @@ export const AuthProvider = ({ children }) => {
     };
   }, [applyUser]);
 
+  // Transient server-side database errors (e.g. a stale schema cache in the
+  // Supabase Auth/PostgREST services) can fail a sign-in attempt that would
+  // succeed a moment later. Treating them as fatal leaves users stuck, so the
+  // login flow retries once and surfaces a clearer message if they persist.
+  const isTransientDbError = (error) => {
+    const message = String(error?.message || '');
+    return /database error/i.test(message) || /querying schema/i.test(message);
+  };
+
   // Sign in with a single retry. The Supabase auth gateway sometimes returns a
-  // transient 5xx on the token endpoint that succeeds on the next attempt; only
-  // 5xx statuses are retried, so credential errors (400/401), rate limits (429)
-  // and network failures pass straight through.
+  // transient 5xx on the token endpoint (e.g. a stale PostgREST schema cache)
+  // that succeeds on the next attempt; only transient failures are retried, so
+  // credential errors (400/401), rate limits (429) and network failures pass
+  // straight through.
   const signInWithRetry = async (email, password) => {
     let res = await supabase.auth.signInWithPassword({ email, password });
-    if (res.error && res.error.status >= 500) {
+    if (res.error && (res.error.status >= 500 || isTransientDbError(res.error))) {
       await new Promise((r) => setTimeout(r, 800));
       res = await supabase.auth.signInWithPassword({ email, password });
     }
@@ -136,6 +146,8 @@ export const AuthProvider = ({ children }) => {
         message = 'Invalid email or password. Please check your details, or sign up if you have no account yet.';
       } else if (error.status === 429 || /rate limit/i.test(message)) {
         message = 'Too many sign-in attempts. Please wait a moment and try again.';
+      } else if (isTransientDbError(error)) {
+        message = 'The server had a temporary database issue. Please wait a few seconds and try signing in again.';
       }
       return { success: false, message };
     }
