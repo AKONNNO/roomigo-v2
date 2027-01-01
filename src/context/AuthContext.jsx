@@ -109,14 +109,27 @@ export const AuthProvider = ({ children }) => {
     };
   }, [applyUser]);
 
+  // Sign in with a single retry. The Supabase auth gateway sometimes returns a
+  // transient 5xx on the token endpoint that succeeds on the next attempt; only
+  // 5xx statuses are retried, so credential errors (400/401), rate limits (429)
+  // and network failures pass straight through.
+  const signInWithRetry = async (email, password) => {
+    let res = await supabase.auth.signInWithPassword({ email, password });
+    if (res.error && res.error.status >= 500) {
+      await new Promise((r) => setTimeout(r, 800));
+      res = await supabase.auth.signInWithPassword({ email, password });
+    }
+    return res;
+  };
+
   const login = async (email, password) => {
     if (!email || !password) {
       return { success: false, message: 'Please fill in all fields.' };
     }
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: String(email).trim(),
-      password: String(password)
-    });
+    const { data, error } = await signInWithRetry(
+      String(email).trim(),
+      String(password)
+    );
     if (error) {
       let message = error.message;
       if (/invalid login credentials/i.test(message)) {
@@ -160,10 +173,10 @@ export const AuthProvider = ({ children }) => {
     }
 
     // Auto sign-in with the new credentials — the account is already confirmed.
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await signInWithRetry(
       email,
-      password: String(userData.password)
-    });
+      String(userData.password)
+    );
     if (error) {
       let message = error.message;
       if (error.status === 429 || /rate limit/i.test(message)) {
