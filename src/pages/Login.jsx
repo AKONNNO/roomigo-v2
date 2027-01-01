@@ -10,14 +10,8 @@ const Login = () => {
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const { login, demoUsers } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
-
-  const roleLabel = (role) => {
-    if (role === 'admin') return 'Admin';
-    if (role === 'manager') return 'Hostel Manager';
-    return 'Student';
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,15 +71,6 @@ const Login = () => {
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
-
-        <div className="demo-credentials">
-          <p><strong>Demo logins (pre-seeded in the database)</strong></p>
-          {demoUsers.map(u => (
-            <p key={u.email}>
-              {roleLabel(u.role)} — <code>{u.email}</code> / <code>{u.password}</code>
-            </p>
-          ))}
-        </div>
 
         <div className="auth-footer">
           <p>Don't have an account? <Link to="/register">Sign Up</Link></p>

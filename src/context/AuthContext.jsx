@@ -2,21 +2,12 @@
 // Durable authentication backed by Supabase Auth (email/password) with the user
 // profile stored in Postgres (public.profiles). Sessions are persisted and
 // auto-refreshed by Supabase, so a sign-in survives page reloads, cache clears
-// and different browsers/devices. Demo accounts are seeded in the database:
-//   student@roomigo.gh / student123   (student)
-//   admin@roomigo.gh   / admin123     (admin)
-//   manager@roomigo.gh / manager123   (manager)
+// and different browsers/devices.
 // The session/user shape (name, role, studentId, phone, gender, savedSearch)
 // is preserved exactly, so the UI keeps working unchanged.
 import { useState, useEffect, useCallback } from 'react';
 import { AuthContext } from './auth-context';
 import { supabase } from '../integrations/supabase/client';
-
-export const DEMO_USERS = [
-  { email: 'student@roomigo.gh', password: 'student123', name: 'Demo Student', role: 'student' },
-  { email: 'admin@roomigo.gh', password: 'admin123', name: 'Site Admin', role: 'admin' },
-  { email: 'manager@roomigo.gh', password: 'manager123', name: 'Demo Manager', role: 'manager' }
-];
 
 // Map a profiles row (snake_case columns) to the camelCase user object the rest
 // of the app expects.
@@ -72,17 +63,21 @@ export const AuthProvider = ({ children }) => {
     if (!authUser) {
       setUser(null);
       setUsers([]);
-      return;
+      return null;
     }
     try {
       const sessionUser = await fetchProfile(authUser);
       setUser(sessionUser);
       setUsers(await fetchUsers());
+      return sessionUser;
     } catch {
-      // Offline / unreachable DB: fall back to the auth user's own metadata so
-      // the session still works without the profiles table.
-      setUser(toSessionUserFromAuth(authUser));
+      // Offline / unreachable DB (e.g. a transient PostgREST schema error):
+      // fall back to the auth user's own metadata so the session still works
+      // without the profiles table.
+      const fallback = toSessionUserFromAuth(authUser);
+      setUser(fallback);
       setUsers([]);
+      return fallback;
     }
   }, []);
 
@@ -131,9 +126,9 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message };
     }
-    const sessionUser = data.user ? await fetchProfile(data.user) : null;
-    setUser(sessionUser);
-    setUsers(await fetchUsers());
+    // Apply the session with a graceful fallback so a transient DB schema error
+    // right after a successful sign-in never gets thrown back to the caller.
+    const sessionUser = await applyUser(data.user);
     return { success: true, user: sessionUser };
   };
 
@@ -177,9 +172,7 @@ export const AuthProvider = ({ children }) => {
       return { success: false, message };
     }
 
-    const sessionUser = data.user ? await fetchProfile(data.user) : null;
-    setUser(sessionUser);
-    setUsers(await fetchUsers());
+    const sessionUser = await applyUser(data.user);
     return { success: true, user: sessionUser };
   };
 
@@ -251,7 +244,6 @@ export const AuthProvider = ({ children }) => {
     updateUserRole,
     saveSearch,
     clearSavedSearch,
-    demoUsers: DEMO_USERS,
     roleLabel,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
