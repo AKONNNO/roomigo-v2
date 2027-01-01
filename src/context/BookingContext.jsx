@@ -200,6 +200,32 @@ export const BookingProvider = ({ children }) => {
     }
   };
 
+  // Manually mark an enquiry as paid. Used when the student pays through the
+  // external Paystack shop link — the app cannot verify that charge itself, so
+  // the property owner/manager confirms it after checking their Paystack
+  // dashboard. Records the payment fields directly on the enquiry.
+  const markAsPaid = async (enquiryId, meta = {}) => {
+    const paidAt = new Date().toISOString();
+    const paymentMethod = meta.paymentMethod || 'manual';
+    const paymentReference = meta.paymentReference || '';
+    const { error } = await supabase
+      .from('enquiries')
+      .update({
+        payment_status: 'paid',
+        paid_at: paidAt,
+        payment_method: paymentMethod,
+        payment_reference: paymentReference
+      })
+      .eq('id', String(enquiryId));
+    if (error) return { success: false, message: error.message };
+    setEnquiries(prev => prev.map(e =>
+      String(e.id) === String(enquiryId)
+        ? { ...e, paymentStatus: 'paid', paidAt, paymentMethod, paymentReference }
+        : e
+    ));
+    return { success: true };
+  };
+
   // Merge a server-verified enquiry into local state (used by payment flows).
   const syncEnquiryFromServer = useCallback((row) => {
     if (!row) return;
@@ -233,6 +259,7 @@ export const BookingProvider = ({ children }) => {
     updateEnquiryStatus,
     approveEnquiry,
     recordPayment,
+    markAsPaid,
     syncEnquiryFromServer,
     getUserUnpaidApproved,
     getUserBookings,

@@ -15,10 +15,16 @@ import usePageTitle from '../hooks/usePageTitle';
 import './Admin.css';
 
 // Renders one enquiry row with expiry-aware status + re-approve action.
-const AdminEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
+const AdminEnquiryRow = ({ e, updateEnquiryStatus, markAsPaid, onApprove }) => {
   const remaining = useCountdown(e.paymentDeadline || null);
   const expired = isExpired(e);
   const awaitingPayment = e.status === 'approved' && e.paymentStatus !== 'paid';
+
+  const handleMarkPaid = () => {
+    if (window.confirm(`Mark ${e.name}'s payment for ${e.propertyName} as paid?`)) {
+      markAsPaid(e.id);
+    }
+  };
 
   const renderStatus = () => {
     if (e.paymentStatus === 'paid') return <span className="status approved">Paid</span>;
@@ -46,6 +52,11 @@ const AdminEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
             <Timer size={16} /> Re-approve
           </button>
         )}
+        {awaitingPayment && (
+          <button onClick={handleMarkPaid} className="action-btn approve" title="Mark as paid (confirmed outside Roomigo)">
+            <BadgeCheck size={16} />
+          </button>
+        )}
       </td>
     </tr>
   );
@@ -53,7 +64,7 @@ const AdminEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
 
 const Admin = () => {
   const { user, users, updateUserRole } = useAuth();
-  const { enquiries, bookings, updateEnquiryStatus, approveEnquiry, updateBookingStatus } = useBooking();
+  const { enquiries, bookings, updateEnquiryStatus, approveEnquiry, markAsPaid, updateBookingStatus } = useBooking();
   const { propertiesList, addProperty, updateProperty, deleteProperty, toggleVerified } = useProperty();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('properties');
@@ -154,7 +165,7 @@ const Admin = () => {
                   <thead><tr><th>ID</th><th>Property</th><th>Student</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>
                     {enquiries.map(e => (
-                      <AdminEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} onApprove={setApproveId} />
+                      <AdminEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} markAsPaid={markAsPaid} onApprove={setApproveId} />
                     ))}
                   </tbody>
                 </table>

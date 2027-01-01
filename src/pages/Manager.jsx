@@ -1,7 +1,7 @@
 // Manager page — developed by Prince Korankye Akonno
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package, Timer } from 'lucide-react';
+import { Building2, Check, X, Eye, MessageSquare, LogOut, ClipboardList, Package, Timer, BadgeCheck } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { useBooking } from '../context/useBooking';
 import { useProperty } from '../context/useProperty';
@@ -15,10 +15,16 @@ import './Manager.css';
 
 // Renders one enquiry row. Extracted so the live payment countdown hook can run
 // per-row (hooks cannot be called inside a .map() loop).
-const ManagerEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
+const ManagerEnquiryRow = ({ e, updateEnquiryStatus, markAsPaid, onApprove }) => {
   const remaining = useCountdown(e.paymentDeadline || null);
   const expired = isExpired(e);
   const awaitingPayment = e.status === 'approved' && e.paymentStatus !== 'paid';
+
+  const handleMarkPaid = () => {
+    if (window.confirm(`Mark ${e.name}'s payment for ${e.propertyName} as paid?`)) {
+      markAsPaid(e.id);
+    }
+  };
 
   const renderStatus = () => {
     if (e.paymentStatus === 'paid') return <span className="status approved">Paid</span>;
@@ -51,6 +57,11 @@ const ManagerEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
             <Timer size={16} /> Re-approve
           </button>
         )}
+        {awaitingPayment && (
+          <button onClick={handleMarkPaid} className="action-btn approve" title="Mark as paid (confirmed outside Roomigo)">
+            <BadgeCheck size={16} />
+          </button>
+        )}
       </td>
     </tr>
   );
@@ -58,7 +69,7 @@ const ManagerEnquiryRow = ({ e, updateEnquiryStatus, onApprove }) => {
 
 const Manager = () => {
   const { user, logout } = useAuth();
-  const { enquiries, bookings, updateEnquiryStatus, approveEnquiry, updateBookingStatus } = useBooking();
+  const { enquiries, bookings, updateEnquiryStatus, approveEnquiry, markAsPaid, updateBookingStatus } = useBooking();
   const { propertiesList, addProperty, updateProperty, updateInventory, updateRoomAvailability } = useProperty();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('properties');
@@ -222,7 +233,7 @@ const Manager = () => {
                   <thead><tr><th>Property</th><th>Student</th><th>Email</th><th>Message</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>
                     {managedEnquiries.map(e => (
-                      <ManagerEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} onApprove={setApproveId} />
+                      <ManagerEnquiryRow key={e.id} e={e} updateEnquiryStatus={updateEnquiryStatus} markAsPaid={markAsPaid} onApprove={setApproveId} />
                     ))}
                   </tbody>
                 </table>
